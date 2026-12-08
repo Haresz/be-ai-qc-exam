@@ -1,0 +1,65 @@
+// Package httpapi contains the chi router, middleware, DTOs, and handlers.
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+
+	"github.com/ai-qc-exam/backend/internal/auth"
+	"github.com/ai-qc-exam/backend/internal/config"
+	"github.com/ai-qc-exam/backend/internal/domain"
+	"github.com/ai-qc-exam/backend/internal/service"
+)
+
+// Deps are the router dependencies wired at boot.
+type Deps struct {
+	Config   *config.Config
+	Logger   *slog.Logger
+	DB       Pinger
+	Exams    *service.ExamService
+	Verifier auth.Verifier
+}
+
+// NewRouter builds the application HTTP handler.
+func NewRouter(d Deps) http.Handler {
+	handler := &Handler{exams: d.Exams, log: d.Logger}
+
+	router := chi.NewRouter()
+	router.Use(middleware.RequestID)
+	router.Use(recoverer(d.Logger))
+	router.Use(requestLogger(d.Logger))
+	router.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{d.Config.AllowedOrigin},
+		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowedHeaders:   []string{"Authorization", "Content-Type"},
+		ExposedHeaders:   []string{"X-Request-Id"},
+		AllowCredentials: d.Config.AllowedOrigin != "*",
+		MaxAge:           300,
+	}))
+
+	router.Get("/healthz", health)
+	router.Get("/readyz", ready(d.DB, d.Logger))
+
+	router.Route("/v1", func(r chi.Router) {
+		r.Use(authMiddleware(d.Verifier, d.Logger))
+
+		r.Get("/exams", handler.listExams)
+		r.Post("/exams", handler.createExam)
+		r.Get("/exams/{id}", handler.getExam)
+		r.Patch("/exams/{id}", handler.updateExam)
+		r.Delete("/exams/{id}", handler.archiveExam)
+	})
+
+	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, d.Logger, domain.ErrNotFound)
+	})
+	router.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, d.Logger, errMethodNotAllowed)
+	})
+
+	return router
+}

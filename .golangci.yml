@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gosec
+    - errorlint
+    - sqlclosecheck
+    - bodyclose
+    - gocritic
+  exclusions:
+    generated: lax
+    paths:
+      - internal/repo/sqlc
+    rules:
+      # Test helpers always close bodies via DecodeJSON/ReadBody.
+      - path: (_test\.go|internal/testkit/)
+        linters:
+          - bodyclose
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
