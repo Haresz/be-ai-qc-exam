@@ -33,6 +33,11 @@ JWKS is the documented auth mode and verifies `ES256` tokens with audience
 and `SUPABASE_JWT_SECRET` are set. Never expose `SUPABASE_SECRET_KEY`,
 `SUPABASE_JWT_SECRET`, or the value of `DATABASE_URL`.
 
+The API uses pgx `QueryExecModeExec` (unnamed statements), so it works with the
+Supabase shared pooler in transaction mode on port `6543` without adding
+`default_query_exec_mode` to the connection string. Direct and session
+connections on port `5432` remain supported.
+
 ## Development
 
 ```sh
