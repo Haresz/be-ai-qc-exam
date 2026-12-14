@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
@@ -65,6 +67,17 @@ func TestHS256Verifier(t *testing.T) {
 		{"expired", signHS256(t, teacherID, testSecret, testIssuer, time.Now().Add(-time.Hour))},
 		{"wrong signature", signHS256(t, teacherID, "another-secret-that-is-long-enough", testIssuer, time.Now().Add(time.Hour))},
 		{"wrong issuer", signHS256(t, teacherID, testSecret, "https://evil.example/auth/v1", time.Now().Add(time.Hour))},
+		{"wrong audience", mustSign(t, jwt.MapClaims{
+			"sub": teacherID.String(),
+			"exp": time.Now().Add(time.Hour).Unix(),
+			"iss": testIssuer,
+			"aud": "service_role",
+		}, testSecret)},
+		{"missing audience", mustSign(t, jwt.MapClaims{
+			"sub": teacherID.String(),
+			"exp": time.Now().Add(time.Hour).Unix(),
+			"iss": testIssuer,
+		}, testSecret)},
 		{"malformed", "not-a-jwt"},
 		{"missing sub", mustSign(t, jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix(), "iss": testIssuer}, testSecret)},
 		{"non-uuid sub", mustSign(t, jwt.MapClaims{"sub": "nope", "exp": time.Now().Add(time.Hour).Unix(), "iss": testIssuer}, testSecret)},
@@ -96,8 +109,11 @@ type jwk struct {
 	Kid string `json:"kid"`
 	Use string `json:"use"`
 	Alg string `json:"alg"`
-	N   string `json:"n"`
-	E   string `json:"e"`
+	Crv string `json:"crv,omitempty"`
+	X   string `json:"x,omitempty"`
+	Y   string `json:"y,omitempty"`
+	N   string `json:"n,omitempty"`
+	E   string `json:"e,omitempty"`
 }
 
 func jwksJSON(t *testing.T, publicKey *rsa.PublicKey, kid string) []byte {
@@ -122,6 +138,40 @@ func signRS256(t *testing.T, key *rsa.PrivateKey, kid string, teacherID uuid.UUI
 		"exp": time.Now().Add(time.Hour).Unix(),
 		"iss": testIssuer,
 		"aud": "authenticated",
+	})
+	token.Header["kid"] = kid
+	signed, err := token.SignedString(key)
+	require.NoError(t, err)
+	return signed
+}
+
+func ecJWKSJSON(t *testing.T, publicKey *ecdsa.PublicKey, kid string) []byte {
+	t.Helper()
+	encoded, err := publicKey.Bytes()
+	require.NoError(t, err)
+	size := (publicKey.Curve.Params().BitSize + 7) / 8
+	require.Len(t, encoded, 1+2*size)
+	payload := jwkSet{Keys: []jwk{{
+		Kty: "EC",
+		Kid: kid,
+		Use: "sig",
+		Alg: "ES256",
+		Crv: "P-256",
+		X:   base64.RawURLEncoding.EncodeToString(encoded[1 : 1+size]),
+		Y:   base64.RawURLEncoding.EncodeToString(encoded[1+size:]),
+	}}}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+	return raw
+}
+
+func signES256(t *testing.T, key *ecdsa.PrivateKey, kid string, teacherID uuid.UUID, audience string) string {
+	t.Helper()
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+		"sub": teacherID.String(),
+		"exp": time.Now().Add(time.Hour).Unix(),
+		"iss": testIssuer,
+		"aud": audience,
 	})
 	token.Header["kid"] = kid
 	signed, err := token.SignedString(key)
@@ -156,5 +206,35 @@ func TestJWKSVerifier(t *testing.T) {
 	require.Equal(t, teacherID, got)
 
 	_, err = verifier.Verify(context.Background(), signRS256(t, privateKey, "unknown-kid", teacherID))
+	require.Error(t, err)
+}
+
+func TestJWKSVerifierES256(t *testing.T) {
+	t.Parallel()
+
+	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	jwks := ecJWKSJSON(t, &privateKey.PublicKey, "ec-kid")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(jwks)
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := &config.Config{
+		AuthMode:        config.AuthModeJWKS,
+		SupabaseJWKSURL: server.URL,
+		SupabaseURL:     "https://test.supabase.co",
+	}
+	verifier, err := NewVerifier(context.Background(), cfg)
+	require.NoError(t, err)
+
+	teacherID := uuid.New()
+	got, err := verifier.Verify(context.Background(), signES256(t, privateKey, "ec-kid", teacherID, "authenticated"))
+	require.NoError(t, err)
+	require.Equal(t, teacherID, got)
+
+	_, err = verifier.Verify(context.Background(), signES256(t, privateKey, "ec-kid", teacherID, "service_role"))
 	require.Error(t, err)
 }

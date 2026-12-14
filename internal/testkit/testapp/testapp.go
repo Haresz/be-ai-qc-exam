@@ -75,7 +75,7 @@ func testConfig(databaseURL string) *config.Config {
 		DatabaseURL:         databaseURL,
 		SupabaseURL:         "https://test.supabase.co",
 		SupabaseJWTSecret:   testauth.Secret,
-		SupabaseServiceKey:  "test-service-key",
+		SupabaseSecretKey:   "test-secret-key",
 		AuthMode:            config.AuthModeHS256,
 		GeminiAPIKey:        "test-gemini-key",
 		GeminiModel:         "test-model",

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -40,11 +39,12 @@ type Config struct {
 	Port        int
 	DatabaseURL string
 
-	SupabaseURL        string
-	SupabaseJWKSURL    string
-	SupabaseJWTSecret  string
-	SupabaseServiceKey string
-	AuthMode           AuthMode
+	SupabaseURL            string
+	SupabaseJWKSURL        string
+	SupabaseJWTSecret      string
+	SupabaseSecretKey      string
+	SupabasePublishableKey string
+	AuthMode               AuthMode
 
 	GeminiAPIKey        string
 	GeminiModel         string
@@ -71,74 +71,55 @@ func FromEnv() (*Config, error) {
 	return Load(os.LookupEnv)
 }
 
-// Load parses and validates configuration from lookup.
+// Load parses and validates configuration for the current phase.
 func Load(lookup Lookup) (*Config, error) {
+	return LoadForPhase(lookup, CurrentPhase)
+}
+
+// LoadForPhase parses and validates configuration for an explicit phase.
+func LoadForPhase(lookup Lookup, phase Phase) (*Config, error) {
 	var errs []error
+	values := make(map[string]string, len(envSpecs))
 
-	port := loadInt(lookup, "PORT", 8080, &errs)
-	if port < 1 || port > 65535 {
-		errs = append(errs, fmt.Errorf("PORT must be between 1 and 65535, got %d", port))
+	for _, spec := range envSpecs {
+		raw, ok := lookup(spec.Name)
+		raw = strings.TrimSpace(raw)
+		if !ok || raw == "" {
+			if spec.RequiredFrom != 0 && phase >= spec.RequiredFrom {
+				errs = append(errs, requiredError(spec))
+			}
+			continue
+		}
+		values[spec.Name] = raw
+		if err := validateValue(spec, raw); err != nil {
+			errs = append(errs, err)
+		}
 	}
 
-	concurrency := loadInt(lookup, "AI_CONCURRENCY", 2, &errs)
-	if concurrency < 1 || concurrency > 64 {
-		errs = append(errs, fmt.Errorf("AI_CONCURRENCY must be between 1 and 64, got %d", concurrency))
-	}
-
-	databaseURL := required(lookup, "DATABASE_URL", &errs)
-	if databaseURL != "" && !strings.HasPrefix(databaseURL, "postgres://") && !strings.HasPrefix(databaseURL, "postgresql://") {
-		errs = append(errs, errors.New("DATABASE_URL must be a postgres:// or postgresql:// connection string"))
-	}
-
-	supabaseURL := required(lookup, "SUPABASE_URL", &errs)
-	if supabaseURL != "" {
-		validateHTTPURL("SUPABASE_URL", supabaseURL, &errs)
-	}
-
-	jwksURL := optional(lookup, "SUPABASE_JWKS_URL", "")
-	if jwksURL != "" {
-		validateHTTPURL("SUPABASE_JWKS_URL", jwksURL, &errs)
-	}
-	jwtSecret := optional(lookup, "SUPABASE_JWT_SECRET", "")
-
-	authMode, authErr := selectAuthMode(jwksURL, jwtSecret)
+	authMode, authErr := selectAuthMode(values["SUPABASE_JWKS_URL"], values["SUPABASE_JWT_SECRET"])
 	if authErr != nil {
 		errs = append(errs, authErr)
 	}
 
-	allowedOrigin := required(lookup, "ALLOWED_ORIGIN", &errs)
-	if allowedOrigin != "" && allowedOrigin != "*" {
-		validateHTTPURL("ALLOWED_ORIGIN", allowedOrigin, &errs)
-	}
-
-	thinking, thinkingErr := parseThinkingLevel(optional(lookup, "GEMINI_THINKING_LEVEL", string(ThinkingLow)))
-	if thinkingErr != nil {
-		errs = append(errs, thinkingErr)
-	}
-
-	logLevel, logErr := parseLogLevel(optional(lookup, "LOG_LEVEL", "info"))
-	if logErr != nil {
-		errs = append(errs, logErr)
-	}
-
 	cfg := &Config{
-		Port:                port,
-		DatabaseURL:         databaseURL,
-		SupabaseURL:         supabaseURL,
-		SupabaseJWKSURL:     jwksURL,
-		SupabaseJWTSecret:   jwtSecret,
-		SupabaseServiceKey:  required(lookup, "SUPABASE_SERVICE_KEY", &errs),
-		AuthMode:            authMode,
-		GeminiAPIKey:        required(lookup, "GEMINI_API_KEY", &errs),
-		GeminiModel:         required(lookup, "GEMINI_MODEL", &errs),
-		GeminiThinkingLevel: thinking,
-		AIConcurrency:       concurrency,
-		AllowedOrigin:       allowedOrigin,
-		LogLevel:            logLevel,
+		Port:                   intValue(values["PORT"], 8080),
+		DatabaseURL:            values["DATABASE_URL"],
+		SupabaseURL:            values["SUPABASE_URL"],
+		SupabaseJWKSURL:        values["SUPABASE_JWKS_URL"],
+		SupabaseJWTSecret:      values["SUPABASE_JWT_SECRET"],
+		SupabaseSecretKey:      values["SUPABASE_SECRET_KEY"],
+		SupabasePublishableKey: values["SUPABASE_PUBLISHABLE_KEY"],
+		AuthMode:               authMode,
+		GeminiAPIKey:           values["GEMINI_API_KEY"],
+		GeminiModel:            values["GEMINI_MODEL"],
+		GeminiThinkingLevel:    parseThinkingLevel(values["GEMINI_THINKING_LEVEL"]),
+		AIConcurrency:          intValue(values["AI_CONCURRENCY"], 2),
+		AllowedOrigin:          values["ALLOWED_ORIGIN"],
+		LogLevel:               parseLogLevel(values["LOG_LEVEL"]),
 	}
 
 	if len(errs) > 0 {
-		return nil, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
+		return nil, fmt.Errorf("invalid configuration:\n%w", errors.Join(errs...))
 	}
 	return cfg, nil
 }
@@ -146,74 +127,42 @@ func Load(lookup Lookup) (*Config, error) {
 func selectAuthMode(jwksURL, jwtSecret string) (AuthMode, error) {
 	switch {
 	case jwksURL != "" && jwtSecret != "":
-		return "", errors.New("set exactly one of SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET, not both")
+		return "", errors.New("set exactly one of SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET, not both (Phase 1: JWT verification)")
 	case jwksURL != "":
 		return AuthModeJWKS, nil
 	case jwtSecret != "":
 		return AuthModeHS256, nil
 	default:
-		return "", errors.New("one of SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET is required")
+		return "", errors.New("one of SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET is required (Phase 1: JWT verification)")
 	}
 }
 
-func parseThinkingLevel(raw string) (ThinkingLevel, error) {
+func parseThinkingLevel(raw string) ThinkingLevel {
 	level := ThinkingLevel(strings.ToLower(strings.TrimSpace(raw)))
 	switch level {
 	case ThinkingMinimal, ThinkingLow, ThinkingMedium, ThinkingHigh:
-		return level, nil
+		return level
 	default:
-		return "", fmt.Errorf("GEMINI_THINKING_LEVEL must be one of minimal, low, medium, high; got %q", raw)
+		return ThinkingLow
 	}
 }
 
-func parseLogLevel(raw string) (slog.Level, error) {
+func parseLogLevel(raw string) slog.Level {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "debug":
-		return slog.LevelDebug, nil
-	case "info":
-		return slog.LevelInfo, nil
+		return slog.LevelDebug
 	case "warn", "warning":
-		return slog.LevelWarn, nil
+		return slog.LevelWarn
 	case "error":
-		return slog.LevelError, nil
+		return slog.LevelError
 	default:
-		return 0, fmt.Errorf("LOG_LEVEL must be one of debug, info, warn, error; got %q", raw)
+		return slog.LevelInfo
 	}
 }
 
-func validateHTTPURL(name, raw string, errs *[]error) {
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		*errs = append(*errs, fmt.Errorf("%s must be an absolute http(s) URL", name))
-		return
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		*errs = append(*errs, fmt.Errorf("%s must use http or https", name))
-	}
-}
-
-func required(lookup Lookup, key string, errs *[]error) string {
-	value, ok := lookup(key)
-	if !ok || strings.TrimSpace(value) == "" {
-		*errs = append(*errs, fmt.Errorf("%s is required", key))
-		return ""
-	}
-	return strings.TrimSpace(value)
-}
-
-func optional(lookup Lookup, key, fallback string) string {
-	value, ok := lookup(key)
-	if !ok || strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return strings.TrimSpace(value)
-}
-
-func loadInt(lookup Lookup, key string, fallback int, errs *[]error) int {
-	raw := optional(lookup, key, strconv.Itoa(fallback))
-	value, err := strconv.Atoi(raw)
+func intValue(raw string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil {
-		*errs = append(*errs, fmt.Errorf("%s must be an integer, got %q", key, raw))
 		return fallback
 	}
 	return value

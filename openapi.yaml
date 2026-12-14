@@ -4,8 +4,11 @@ info:
   version: 0.1.0
   description: |
     Backend API for AI-assisted exam grading. All `/v1` endpoints require a
-    Supabase JWT in the `Authorization: Bearer <token>` header. The server
-    role bypasses RLS, so every query is additionally scoped by `teacher_id`.
+    Supabase access token in the `Authorization: Bearer <token>` header. The
+    server verifies ES256 tokens against Supabase JWKS by default, with HS256
+    as an alternative, and requires the `authenticated` audience. Service-role
+    and secret keys are never accepted as bearer tokens. The server role
+    bypasses RLS, so every query is additionally scoped by `teacher_id`.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -168,6 +171,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: |
+        Supabase access token for an authenticated teacher. ES256 via JWKS is
+        the default; HS256 is supported as an alternative. The `aud` claim must
+        be `authenticated`. Do not send the Supabase secret key here.
   parameters:
     ExamID:
       name: id

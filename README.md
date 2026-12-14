@@ -1,0 +1,52 @@
+# ai-qc-exam backend
+
+Go API for a teacher-facing exam grading assistant. It uses Supabase Postgres,
+Supabase Auth (JWKS/ES256 by default), and Gemini in later phases.
+
+## Setup
+
+```sh
+cp .env.example .env
+# fill in the required values
+make env-check
+make run
+```
+
+`.env` is loaded automatically and never overrides variables already present in
+the shell. If `make` is unavailable, use `go run ./cmd/env-check` and
+`go run ./cmd/api`.
+
+## Configuration
+
+- **Phase 1 (current):** `DATABASE_URL`, `SUPABASE_URL`, `ALLOWED_ORIGIN`, and
+  exactly one of `SUPABASE_JWKS_URL` or `SUPABASE_JWT_SECRET`.
+- **Phase 2:** adds the required `SUPABASE_SECRET_KEY` for server-side
+  Storage/admin calls. It is sent only in the `apikey` header.
+- **Phase 3:** adds required `GEMINI_API_KEY` and `GEMINI_MODEL`.
+
+Optional defaults: `PORT=8080`, `LOG_LEVEL=info`, `GEMINI_THINKING_LEVEL=low`,
+`AI_CONCURRENCY=2`. `SUPABASE_PUBLISHABLE_KEY` is optional and unused by the
+backend.
+
+JWKS is the documented auth mode and verifies `ES256` tokens with audience
+`authenticated`. HS256 is supported as an alternative when both `SUPABASE_URL`
+and `SUPABASE_JWT_SECRET` are set. Never expose `SUPABASE_SECRET_KEY`,
+`SUPABASE_JWT_SECRET`, or the value of `DATABASE_URL`.
+
+## Development
+
+```sh
+make fmt
+make vet
+make lint
+make test
+make sqlc-check
+make migrate-check
+```
+
+API contract: [`openapi.yaml`](openapi.yaml). Schema migrations live in
+[`supabase/migrations`](supabase/migrations).
+
+End-to-end tests run against a real Postgres. Set `TEST_DATABASE_URL` to reuse
+an existing database, or let the test harness start one with Docker. Set
+`REQUIRE_E2E=1` to fail instead of skip when no database is available.

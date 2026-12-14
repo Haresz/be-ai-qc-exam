@@ -24,6 +24,10 @@ func main() {
 }
 
 func run() error {
+	if err := config.LoadDotEnv(".env"); err != nil {
+		return err
+	}
+
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err

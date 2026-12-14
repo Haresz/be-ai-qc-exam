@@ -71,6 +71,7 @@ func verifyToken(
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods(methods),
 		jwt.WithExpirationRequired(),
+		jwt.WithAudience(config.SupabaseAudience),
 	}
 	if issuer != "" {
 		opts = append(opts, jwt.WithIssuer(issuer))
