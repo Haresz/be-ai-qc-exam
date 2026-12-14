@@ -106,6 +106,9 @@ func New(t *testing.T) *DB {
 	if err != nil {
 		t.Fatalf("parse pool config: %v", err)
 	}
+	// Keep in sync with repo.NewPool: pooled connections need unnamed
+	// statements because Supabase's transaction pooler cannot keep prepared
+	// statements on a stable backend.
 	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {

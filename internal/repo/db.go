@@ -23,6 +23,10 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse pgx pool config: %w", err)
 	}
+	// Supabase's shared transaction pooler (Supavisor, port 6543) can switch
+	// the backend connection between transactions and does not support named
+	// prepared statements. QueryExecModeExec keeps the extended protocol and
+	// parameter binding while using unnamed statements.
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

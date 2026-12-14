@@ -21,12 +21,13 @@ type Deps struct {
 	Logger   *slog.Logger
 	DB       Pinger
 	Exams    *service.ExamService
+	Scoring  *service.ScoringService
 	Verifier auth.Verifier
 }
 
 // NewRouter builds the application HTTP handler.
 func NewRouter(d Deps) http.Handler {
-	handler := &Handler{exams: d.Exams, log: d.Logger}
+	handler := &Handler{exams: d.Exams, scoring: d.Scoring, log: d.Logger}
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
@@ -52,6 +53,8 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/exams/{id}", handler.getExam)
 		r.Patch("/exams/{id}", handler.updateExam)
 		r.Delete("/exams/{id}", handler.archiveExam)
+		r.Get("/exams/{id}/scoring", handler.getScoring)
+		r.Put("/exams/{id}/scoring", handler.putScoring)
 	})
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {

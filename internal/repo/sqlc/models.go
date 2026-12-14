@@ -5,6 +5,8 @@
 package sqlcgen
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -42,7 +44,7 @@ type ScoringConfig struct {
 	ID        uuid.UUID          `json:"id"`
 	ExamID    uuid.UUID          `json:"exam_id"`
 	TeacherID uuid.UUID          `json:"teacher_id"`
-	Config    []byte             `json:"config"`
+	Config    json.RawMessage    `json:"config"`
 	Notes     *string            `json:"notes"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`

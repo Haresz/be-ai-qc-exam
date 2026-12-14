@@ -13,10 +13,11 @@ import (
 	"github.com/ai-qc-exam/backend/internal/service"
 )
 
-// Handler holds the HTTP dependencies for exam endpoints.
+// Handler holds the HTTP dependencies for exam and scoring endpoints.
 type Handler struct {
-	exams *service.ExamService
-	log   *slog.Logger
+	exams   *service.ExamService
+	scoring *service.ScoringService
+	log     *slog.Logger
 }
 
 func (h *Handler) listExams(w http.ResponseWriter, r *http.Request) {

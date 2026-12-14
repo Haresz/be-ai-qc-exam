@@ -12,8 +12,11 @@ type Querier interface {
 	ArchiveExam(ctx context.Context, arg ArchiveExamParams) (Exam, error)
 	CreateExam(ctx context.Context, arg CreateExamParams) (Exam, error)
 	GetExam(ctx context.Context, arg GetExamParams) (Exam, error)
+	GetScoringConfig(ctx context.Context, arg GetScoringConfigParams) (ScoringConfig, error)
+	GetScoringExamContext(ctx context.Context, arg GetScoringExamContextParams) (GetScoringExamContextRow, error)
 	ListExams(ctx context.Context, arg ListExamsParams) ([]Exam, error)
 	UpdateExam(ctx context.Context, arg UpdateExamParams) (Exam, error)
+	UpsertScoringConfig(ctx context.Context, arg UpsertScoringConfigParams) (ScoringConfig, error)
 }
 
 var _ Querier = (*Queries)(nil)

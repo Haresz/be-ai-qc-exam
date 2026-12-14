@@ -14,7 +14,25 @@ var (
 	ErrConflict = errors.New("conflict")
 	// ErrPayloadTooLarge marks a request body over the configured limit.
 	ErrPayloadTooLarge = errors.New("payload too large")
+	// ErrScoringTotalMismatch marks a scoring config whose total does not match its target.
+	ErrScoringTotalMismatch = errors.New("scoring total mismatch")
 )
+
+// ScoringTotalMismatchError reports the configured and actual scoring totals.
+type ScoringTotalMismatchError struct {
+	TargetTotal int
+	ActualTotal int
+}
+
+// Error implements error.
+func (e *ScoringTotalMismatchError) Error() string {
+	return ErrScoringTotalMismatch.Error()
+}
+
+// Is lets errors.Is(err, ErrScoringTotalMismatch) succeed.
+func (e *ScoringTotalMismatchError) Is(target error) bool {
+	return target == ErrScoringTotalMismatch
+}
 
 // ValidationError carries per-field messages for the API error envelope.
 type ValidationError struct {

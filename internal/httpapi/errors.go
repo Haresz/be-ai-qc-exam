@@ -33,7 +33,13 @@ func writeError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err er
 
 func mapError(err error) (status int, code, message string, details any) {
 	var validation *domain.ValidationError
+	var mismatch *domain.ScoringTotalMismatchError
 	switch {
+	case errors.As(err, &mismatch):
+		return http.StatusBadRequest, "scoring_total_mismatch", "scoring total does not match target", map[string]int{
+			"target_total": mismatch.TargetTotal,
+			"actual_total": mismatch.ActualTotal,
+		}
 	case errors.As(err, &validation):
 		return http.StatusBadRequest, "invalid_input", "request validation failed", validation.Fields
 	case errors.Is(err, domain.ErrPayloadTooLarge):

@@ -46,12 +46,15 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 
 	examRepo := repo.NewExamRepo(pool)
 	examService := service.NewExamService(examRepo)
+	scoringRepo := repo.NewScoringRepo(pool)
+	scoringService := service.NewScoringService(scoringRepo)
 
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Config:   cfg,
 		Logger:   log,
 		DB:       pool,
 		Exams:    examService,
+		Scoring:  scoringService,
 		Verifier: verifier,
 	})
 
