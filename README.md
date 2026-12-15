@@ -18,11 +18,13 @@ the shell. If `make` is unavailable, use `go run ./cmd/env-check` and
 
 ## Configuration
 
-- **Phase 1 (current):** `DATABASE_URL`, `SUPABASE_URL`, `ALLOWED_ORIGIN`, and
+- **Phase 1:** `DATABASE_URL`, `SUPABASE_URL`, `ALLOWED_ORIGIN`, and
   exactly one of `SUPABASE_JWKS_URL` or `SUPABASE_JWT_SECRET`.
 - **Phase 2:** adds the required `SUPABASE_SECRET_KEY` for server-side
   Storage/admin calls. It is sent only in the `apikey` header.
 - **Phase 3:** adds required `GEMINI_API_KEY` and `GEMINI_MODEL`.
+- **Phase 4 (current):** the answer-key flow uses the Phase 2 and Phase 3 values;
+  there are no additional environment variables.
 
 Optional defaults: `PORT=8080`, `LOG_LEVEL=info`, `GEMINI_THINKING_LEVEL=low`,
 `AI_CONCURRENCY=2`. `SUPABASE_PUBLISHABLE_KEY` is optional and unused by the
@@ -40,7 +42,13 @@ extraction, submission extraction, and essay grading. It validates structured
 output, retries only transient failures, caps concurrency, and keeps SDK types
 out of services. Prompts and JSON schemas are embedded from
 `internal/ai/prompts` and `internal/ai/schemas`; `ai.PromptVersion` identifies
-the set. The package is not wired into the API or worker yet.
+the set.
+
+The answer-key worker runs inside the API process. It claims queued jobs with
+`FOR UPDATE SKIP LOCKED`, downloads private images from Supabase Storage, runs
+extraction twice, and forces any disagreeing question to `ambiguous`. The API
+exposes signed upload, extract (`202`), get, and confirm endpoints; confirmation
+sets the exam to `key_confirmed` and is the only state grading may use.
 
 ```sh
 go test ./internal/ai

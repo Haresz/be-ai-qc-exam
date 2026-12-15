@@ -14,9 +14,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ai-qc-exam/backend/internal/ai"
 	"github.com/ai-qc-exam/backend/internal/app"
 	"github.com/ai-qc-exam/backend/internal/config"
 	"github.com/ai-qc-exam/backend/internal/httpapi"
+	"github.com/ai-qc-exam/backend/internal/storage"
 	"github.com/ai-qc-exam/backend/internal/testkit/testauth"
 	"github.com/ai-qc-exam/backend/internal/testkit/testdb"
 )
@@ -29,7 +31,10 @@ type App struct {
 }
 
 type options struct {
-	mutateConfig func(*config.Config)
+	mutateConfig  func(*config.Config)
+	aiClient      ai.Client
+	storageClient storage.Client
+	disableWorker bool
 }
 
 // Option customizes the test application.
@@ -39,6 +44,27 @@ type Option func(*options)
 func WithConfig(mutate func(*config.Config)) Option {
 	return func(o *options) {
 		o.mutateConfig = mutate
+	}
+}
+
+// WithAI injects a fake AI client.
+func WithAI(client ai.Client) Option {
+	return func(o *options) {
+		o.aiClient = client
+	}
+}
+
+// WithStorage injects a fake Storage client.
+func WithStorage(client storage.Client) Option {
+	return func(o *options) {
+		o.storageClient = client
+	}
+}
+
+// WithoutWorker disables background processing for synchronous tests.
+func WithoutWorker() Option {
+	return func(o *options) {
+		o.disableWorker = true
 	}
 }
 
@@ -59,7 +85,17 @@ func Start(t *testing.T, opts ...Option) *App {
 	cfg.DatabaseURL = db.URL
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError}))
-	application, err := app.New(context.Background(), cfg, logger)
+	appOpts := []app.Option{}
+	if o.aiClient != nil {
+		appOpts = append(appOpts, app.WithAI(o.aiClient))
+	}
+	if o.storageClient != nil {
+		appOpts = append(appOpts, app.WithStorage(o.storageClient))
+	}
+	if o.disableWorker {
+		appOpts = append(appOpts, app.WithoutWorker())
+	}
+	application, err := app.New(context.Background(), cfg, logger, appOpts...)
 	require.NoError(t, err)
 
 	server := httptest.NewServer(application.Handler)

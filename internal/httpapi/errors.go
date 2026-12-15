@@ -50,8 +50,18 @@ func mapError(err error) (status int, code, message string, details any) {
 		return http.StatusUnauthorized, "unauthorized", "missing or invalid credentials", nil
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound, "not_found", "resource not found", nil
+	case errors.Is(err, domain.ErrKeyNotConfirmed):
+		return http.StatusConflict, "key_not_confirmed", "answer key must be confirmed before grading", nil
 	case errors.Is(err, domain.ErrConflict):
 		return http.StatusConflict, "conflict", "resource conflict", nil
+	case errors.Is(err, domain.ErrAIUnavailable):
+		return http.StatusServiceUnavailable, "ai_unavailable", "AI service is unavailable", nil
+	case errors.Is(err, domain.ErrRateLimited):
+		return http.StatusTooManyRequests, "rate_limited", "AI rate limit reached", nil
+	case errors.Is(err, domain.ErrUnreadableImage):
+		return http.StatusUnprocessableEntity, "unreadable_image", "image could not be read", nil
+	case errors.Is(err, domain.ErrAIInvalidResponse):
+		return http.StatusBadGateway, "ai_invalid_response", "AI response was invalid", nil
 	case errors.Is(err, errNotReady):
 		return http.StatusServiceUnavailable, "not_ready", "service is not ready", nil
 	case errors.Is(err, errMethodNotAllowed):

@@ -24,6 +24,8 @@ var (
 	ErrUnreadableImage = errors.New("unreadable image")
 	// ErrAIInvalidResponse marks structurally or semantically invalid model output.
 	ErrAIInvalidResponse = errors.New("ai invalid response")
+	// ErrKeyNotConfirmed marks grading attempted before the answer key is confirmed.
+	ErrKeyNotConfirmed = errors.New("key not confirmed")
 )
 
 // ScoringTotalMismatchError reports the configured and actual scoring totals.

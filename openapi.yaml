@@ -208,6 +208,110 @@ paths:
           $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+  /v1/exams/{id}/answer-key/upload-url:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    post:
+      operationId: createAnswerKeyUploadURL
+      summary: Issue a signed upload URL for one answer-key image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerKeyUploadURLRequest"
+      responses:
+        "200":
+          description: Signed direct-upload target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyUploadURL"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /v1/exams/{id}/answer-key/extract:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    post:
+      operationId: extractAnswerKey
+      summary: Queue asynchronous answer-key extraction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtractAnswerKeyRequest"
+      responses:
+        "202":
+          description: Extraction queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /v1/exams/{id}/answer-key:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    get:
+      operationId: getAnswerKey
+      summary: Get extraction and confirmation state
+      responses:
+        "200":
+          description: Answer-key state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/exams/{id}/answer-key/confirm:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    put:
+      operationId: confirmAnswerKey
+      summary: Save the teacher-approved key and mark the exam key_confirmed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerKey"
+      responses:
+        "200":
+          description: Confirmed answer key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
 components:
   securitySchemes:
     bearerAuth:
@@ -241,6 +345,12 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     NotFound:
       description: Resource not found for this teacher
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: Resource state conflict, including `key_not_confirmed`
       content:
         application/json:
           schema:
@@ -391,6 +501,132 @@ components:
           additionalProperties:
             type: integer
             minimum: 0
+    AnswerKeyUploadURLRequest:
+      type: object
+      additionalProperties: false
+      required: [content_type, size_bytes]
+      properties:
+        file_name:
+          type: string
+          maxLength: 255
+        content_type:
+          type: string
+          enum: [image/jpeg, image/jpg, image/png, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 10485760
+    AnswerKeyUploadURL:
+      type: object
+      required: [upload_url, path, token]
+      properties:
+        upload_url:
+          type: string
+          description: Short-lived URL to PUT the image bytes to.
+        path:
+          type: string
+          description: Storage object path scoped to this teacher and exam.
+        token:
+          type: string
+    ExtractAnswerKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [image_paths]
+      properties:
+        image_paths:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+    AnswerKey:
+      type: object
+      additionalProperties: false
+      required: [sections]
+      properties:
+        sections:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AnswerKeySection"
+    AnswerKeySection:
+      type: object
+      additionalProperties: false
+      required: [type, items]
+      properties:
+        type:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AnswerKeyItem"
+    AnswerKeyItem:
+      type: object
+      additionalProperties: false
+      required: [number, value, status]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        value:
+          type: string
+        raw_text:
+          type: string
+        status:
+          type: string
+          enum: [clear, ambiguous, blank, unreadable]
+        alternates:
+          type: array
+          items:
+            type: string
+    AnswerKeyResponse:
+      type: object
+      required: [exam_id, exam_status, extraction_status, image_paths, attempts, created_at, updated_at]
+      properties:
+        exam_id:
+          type: string
+          format: uuid
+        exam_status:
+          $ref: "#/components/schemas/ExamStatus"
+        extraction_status:
+          type: string
+          enum: [idle, processing, done, failed]
+        image_paths:
+          type: array
+          items:
+            type: string
+        extracted:
+          allOf:
+            - $ref: "#/components/schemas/AnswerKey"
+          nullable: true
+        confirmed:
+          allOf:
+            - $ref: "#/components/schemas/AnswerKey"
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        error_code:
+          type: string
+          nullable: true
+        attempts:
+          type: integer
+          minimum: 0
+        model:
+          type: string
+          nullable: true
+        prompt_version:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     ErrorEnvelope:
       type: object
       required: [error]
@@ -412,6 +648,11 @@ components:
                 - method_not_allowed
                 - internal_error
                 - scoring_total_mismatch
+                - key_not_confirmed
+                - ai_unavailable
+                - ai_invalid_response
+                - unreadable_image
+                - rate_limited
             message:
               type: string
               description: Human-readable, safe to display.

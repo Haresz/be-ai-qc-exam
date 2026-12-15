@@ -11,10 +11,13 @@ import (
 //nolint:gosec // test fixtures, not real credentials
 func validEnv() map[string]string {
 	return map[string]string{
-		"DATABASE_URL":      "postgres://user:pass@localhost:5432/postgres",
-		"SUPABASE_URL":      "https://example.supabase.co",
-		"SUPABASE_JWKS_URL": "https://example.supabase.co/auth/v1/.well-known/jwks.json",
-		"ALLOWED_ORIGIN":    "http://localhost:5173",
+		"DATABASE_URL":        "postgres://user:pass@localhost:5432/postgres",
+		"SUPABASE_URL":        "https://example.supabase.co",
+		"SUPABASE_JWKS_URL":   "https://example.supabase.co/auth/v1/.well-known/jwks.json",
+		"ALLOWED_ORIGIN":      "http://localhost:5173",
+		"SUPABASE_SECRET_KEY": "sb_secret_test",
+		"GEMINI_API_KEY":      "gemini-key",
+		"GEMINI_MODEL":        "gemini-test",
 	}
 }
 
@@ -36,7 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	require.Equal(t, ThinkingLow, cfg.GeminiThinkingLevel)
 	require.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	require.Equal(t, AuthModeJWKS, cfg.AuthMode)
-	require.Empty(t, cfg.SupabaseSecretKey)
+	require.Equal(t, "sb_secret_test", cfg.SupabaseSecretKey)
 	require.Empty(t, cfg.SupabasePublishableKey)
 	require.Equal(t, "https://example.supabase.co/auth/v1", cfg.SupabaseIssuer())
 }
@@ -86,15 +89,19 @@ func TestLoadReportsAllMissingRequiredFields(t *testing.T) {
 		require.True(t, strings.Contains(err.Error(), field), "error should mention %s: %v", field, err)
 	}
 	require.Contains(t, err.Error(), "SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET")
-	require.NotContains(t, err.Error(), "SUPABASE_SECRET_KEY")
-	require.NotContains(t, err.Error(), "GEMINI_API_KEY")
-	require.NotContains(t, err.Error(), "GEMINI_MODEL")
+	require.Contains(t, err.Error(), "SUPABASE_SECRET_KEY")
+	require.Contains(t, err.Error(), "GEMINI_API_KEY")
+	require.Contains(t, err.Error(), "GEMINI_MODEL")
 }
 
 func TestLoadPhase1DoesNotRequireAIOrStorageKeys(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := LoadForPhase(lookupFrom(validEnv()), Phase1)
+	env := validEnv()
+	delete(env, "SUPABASE_SECRET_KEY")
+	delete(env, "GEMINI_API_KEY")
+	delete(env, "GEMINI_MODEL")
+	cfg, err := LoadForPhase(lookupFrom(env), Phase1)
 	require.NoError(t, err)
 	require.Empty(t, cfg.SupabaseSecretKey)
 	require.Empty(t, cfg.GeminiAPIKey)
@@ -105,6 +112,7 @@ func TestLoadPhase2RequiresSecretKey(t *testing.T) {
 	t.Parallel()
 
 	env := validEnv()
+	delete(env, "SUPABASE_SECRET_KEY")
 	_, err := LoadForPhase(lookupFrom(env), Phase2)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "SUPABASE_SECRET_KEY")
@@ -119,7 +127,8 @@ func TestLoadPhase3RequiresGeminiKeys(t *testing.T) {
 	t.Parallel()
 
 	env := validEnv()
-	env["SUPABASE_SECRET_KEY"] = "sb_secret_test"
+	delete(env, "GEMINI_API_KEY")
+	delete(env, "GEMINI_MODEL")
 
 	_, err := LoadForPhase(lookupFrom(env), Phase3)
 	require.Error(t, err)
@@ -134,6 +143,15 @@ func TestLoadPhase3RequiresGeminiKeys(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ThinkingLow, cfg.GeminiThinkingLevel)
 	require.Equal(t, 2, cfg.AIConcurrency)
+}
+
+func TestLoadPhase4RequiresPhase3Values(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadForPhase(lookupFrom(validEnv()), Phase4)
+	require.NoError(t, err)
+	require.Equal(t, "gemini-key", cfg.GeminiAPIKey)
+	require.Equal(t, "gemini-test", cfg.GeminiModel)
 }
 
 func TestLoadRejectsBadValues(t *testing.T) {
@@ -229,7 +247,7 @@ func TestCheckEnvStatuses(t *testing.T) {
 		"DATABASE_URL":        EnvSet,
 		"UNKNOWN_VAR":         EnvInvalid,
 		"SUPABASE_SECRET_KEY": EnvInvalid,
-		"GEMINI_API_KEY":      EnvUnset,
+		"GEMINI_API_KEY":      EnvSet,
 	}
 	require.Len(t, reports, len(want))
 	for _, report := range reports {

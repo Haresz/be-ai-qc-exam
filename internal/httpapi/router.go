@@ -17,17 +17,18 @@ import (
 
 // Deps are the router dependencies wired at boot.
 type Deps struct {
-	Config   *config.Config
-	Logger   *slog.Logger
-	DB       Pinger
-	Exams    *service.ExamService
-	Scoring  *service.ScoringService
-	Verifier auth.Verifier
+	Config     *config.Config
+	Logger     *slog.Logger
+	DB         Pinger
+	Exams      *service.ExamService
+	Scoring    *service.ScoringService
+	AnswerKeys *service.AnswerKeyService
+	Verifier   auth.Verifier
 }
 
 // NewRouter builds the application HTTP handler.
 func NewRouter(d Deps) http.Handler {
-	handler := &Handler{exams: d.Exams, scoring: d.Scoring, log: d.Logger}
+	handler := &Handler{exams: d.Exams, scoring: d.Scoring, answerKeys: d.AnswerKeys, log: d.Logger}
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
@@ -55,6 +56,10 @@ func NewRouter(d Deps) http.Handler {
 		r.Delete("/exams/{id}", handler.archiveExam)
 		r.Get("/exams/{id}/scoring", handler.getScoring)
 		r.Put("/exams/{id}/scoring", handler.putScoring)
+		r.Post("/exams/{id}/answer-key/upload-url", handler.createAnswerKeyUploadURL)
+		r.Post("/exams/{id}/answer-key/extract", handler.extractAnswerKey)
+		r.Get("/exams/{id}/answer-key", handler.getAnswerKey)
+		r.Put("/exams/{id}/answer-key/confirm", handler.confirmAnswerKey)
 	})
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {

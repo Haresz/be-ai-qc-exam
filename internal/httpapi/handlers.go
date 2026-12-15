@@ -15,9 +15,10 @@ import (
 
 // Handler holds the HTTP dependencies for exam and scoring endpoints.
 type Handler struct {
-	exams   *service.ExamService
-	scoring *service.ScoringService
-	log     *slog.Logger
+	exams      *service.ExamService
+	scoring    *service.ScoringService
+	answerKeys *service.AnswerKeyService
+	log        *slog.Logger
 }
 
 func (h *Handler) listExams(w http.ResponseWriter, r *http.Request) {
