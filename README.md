@@ -33,6 +33,25 @@ JWKS is the documented auth mode and verifies `ES256` tokens with audience
 and `SUPABASE_JWT_SECRET` are set. Never expose `SUPABASE_SECRET_KEY`,
 `SUPABASE_JWT_SECRET`, or the value of `DATABASE_URL`.
 
+## AI layer
+
+`internal/ai` implements the Gemini-backed `ai.Client` for answer-key
+extraction, submission extraction, and essay grading. It validates structured
+output, retries only transient failures, caps concurrency, and keeps SDK types
+out of services. Prompts and JSON schemas are embedded from
+`internal/ai/prompts` and `internal/ai/schemas`; `ai.PromptVersion` identifies
+the set. The package is not wired into the API or worker yet.
+
+```sh
+go test ./internal/ai
+GEMINI_API_KEY=... GEMINI_MODEL=... go test -tags live ./internal/ai
+```
+
+Images are sent inline as base64. JPEG, PNG, and WEBP are accepted; empty or
+oversized image sets return `payload_too_large`/`unreadable_image` until the
+Files API is wired in. The live smoke test is opt-in, text-only, and uses no
+student data.
+
 The API uses pgx `QueryExecModeExec` (unnamed statements), so it works with the
 Supabase shared pooler in transaction mode on port `6543` without adding
 `default_query_exec_mode` to the connection string. Direct and session

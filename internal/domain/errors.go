@@ -16,6 +16,14 @@ var (
 	ErrPayloadTooLarge = errors.New("payload too large")
 	// ErrScoringTotalMismatch marks a scoring config whose total does not match its target.
 	ErrScoringTotalMismatch = errors.New("scoring total mismatch")
+	// ErrAIUnavailable marks a Gemini outage, timeout, or non-retryable upstream error.
+	ErrAIUnavailable = errors.New("ai unavailable")
+	// ErrRateLimited marks a Gemini rate-limit response.
+	ErrRateLimited = errors.New("rate limited")
+	// ErrUnreadableImage marks an image that cannot be sent to Gemini.
+	ErrUnreadableImage = errors.New("unreadable image")
+	// ErrAIInvalidResponse marks structurally or semantically invalid model output.
+	ErrAIInvalidResponse = errors.New("ai invalid response")
 )
 
 // ScoringTotalMismatchError reports the configured and actual scoring totals.

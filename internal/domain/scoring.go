@@ -139,9 +139,10 @@ type AnswerSection struct {
 
 // AnswerItem is one extracted student answer.
 type AnswerItem struct {
-	Number int          `json:"number"`
-	Value  string       `json:"value"`
-	Status AnswerStatus `json:"status"`
+	Number  int          `json:"number"`
+	Value   string       `json:"value"`
+	RawText string       `json:"raw_text,omitempty"`
+	Status  AnswerStatus `json:"status"`
 }
 
 // EssayScore is the AI or teacher score for one essay question.

@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["multiple_choice", "short_answer", "essay"]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "value": {
+                  "type": "string"
+                },
+                "raw_text": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["clear", "ambiguous", "blank", "unreadable"]
+                }
+              },
+              "required": ["number", "value", "raw_text", "status"]
+            }
+          }
+        },
+        "required": ["type", "items"]
+      }
+    }
+  },
+  "required": ["sections"]
+}

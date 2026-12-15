@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "grades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "score_quarters": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "reason": {
+            "type": "string"
+          },
+          "matched_points": {
+            "type": "array",
+            "items": {"type": "string"}
+          }
+        },
+        "required": ["number", "score_quarters", "reason", "matched_points"]
+      }
+    }
+  },
+  "required": ["grades"]
+}
