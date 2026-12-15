@@ -6,21 +6,34 @@ package sqlcgen
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
 	ArchiveExam(ctx context.Context, arg ArchiveExamParams) (Exam, error)
 	ClaimAnswerKeyExtraction(ctx context.Context, leaseSeconds int32) (AnswerKey, error)
+	ClaimSubmission(ctx context.Context, leaseSeconds int32) (Submission, error)
 	CompleteAnswerKeyExtraction(ctx context.Context, arg CompleteAnswerKeyExtractionParams) (CompleteAnswerKeyExtractionRow, error)
+	CompleteSubmission(ctx context.Context, arg CompleteSubmissionParams) (uuid.UUID, error)
 	ConfirmAnswerKey(ctx context.Context, arg ConfirmAnswerKeyParams) (ConfirmAnswerKeyRow, error)
 	CreateExam(ctx context.Context, arg CreateExamParams) (Exam, error)
+	CreateSubmission(ctx context.Context, arg CreateSubmissionParams) (Submission, error)
 	FailAnswerKeyExtraction(ctx context.Context, arg FailAnswerKeyExtractionParams) (AnswerKey, error)
+	FailSubmission(ctx context.Context, arg FailSubmissionParams) (Submission, error)
+	FinalizeSubmission(ctx context.Context, arg FinalizeSubmissionParams) (SubmissionResult, error)
 	GetAnswerKey(ctx context.Context, arg GetAnswerKeyParams) (GetAnswerKeyRow, error)
 	GetExam(ctx context.Context, arg GetExamParams) (Exam, error)
 	GetScoringConfig(ctx context.Context, arg GetScoringConfigParams) (ScoringConfig, error)
 	GetScoringExamContext(ctx context.Context, arg GetScoringExamContextParams) (GetScoringExamContextRow, error)
+	GetSubmission(ctx context.Context, arg GetSubmissionParams) (GetSubmissionRow, error)
+	GetSubmissionIDByUploadID(ctx context.Context, arg GetSubmissionIDByUploadIDParams) (uuid.UUID, error)
 	ListExams(ctx context.Context, arg ListExamsParams) ([]Exam, error)
+	ListSubmissions(ctx context.Context, arg ListSubmissionsParams) ([]ListSubmissionsRow, error)
+	RescheduleSubmission(ctx context.Context, arg RescheduleSubmissionParams) (Submission, error)
+	RetrySubmission(ctx context.Context, arg RetrySubmissionParams) (Submission, error)
 	UpdateExam(ctx context.Context, arg UpdateExamParams) (Exam, error)
+	UpdateSubmissionStudent(ctx context.Context, arg UpdateSubmissionStudentParams) (Submission, error)
 	UpsertAnswerKeyExtraction(ctx context.Context, arg UpsertAnswerKeyExtractionParams) (UpsertAnswerKeyExtractionRow, error)
 	UpsertScoringConfig(ctx context.Context, arg UpsertScoringConfigParams) (ScoringConfig, error)
 }

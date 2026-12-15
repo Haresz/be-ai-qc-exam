@@ -20,11 +20,13 @@ const (
 	Phase3
 	// Phase4 covers the answer-key upload, extraction, and confirmation flow.
 	Phase4
+	// Phase5 covers student submission upload, extraction, grading, and review.
+	Phase5
 )
 
 // CurrentPhase is the phase whose requirements are enforced at boot. Change
 // this single constant when a later phase starts.
-const CurrentPhase = Phase4
+const CurrentPhase = Phase5
 
 // SupabaseAudience is the expected "aud" claim of Supabase access tokens.
 const SupabaseAudience = "authenticated"

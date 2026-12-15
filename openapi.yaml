@@ -312,6 +312,204 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+  /v1/exams/{id}/submissions/upload-url:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    post:
+      operationId: createSubmissionUploadURL
+      summary: Issue a signed upload URL for one student answer-sheet image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmissionUploadURLRequest"
+      responses:
+        "200":
+          description: Signed direct-upload target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionUploadURL"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /v1/exams/{id}/submissions:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    post:
+      operationId: createSubmission
+      summary: Create or return a student submission and queue AI grading
+      description: |
+        Requires a confirmed answer key. A duplicate `upload_id` for the same
+        teacher returns the existing submission with `200`; a new submission
+        returns `202`. `upload_id` must be a client-generated UUID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubmissionRequest"
+      responses:
+        "202":
+          description: Submission created and queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "200":
+          description: Existing submission for this upload_id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    get:
+      operationId: listSubmissions
+      summary: List an exam's submissions
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/SubmissionStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Submissions for this exam
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/submissions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionID"
+    get:
+      operationId: getSubmission
+      summary: Get a submission with extracted answers and scores
+      responses:
+        "200":
+          description: Submission state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateSubmissionStudent
+      summary: Correct the student identity on a submission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSubmissionRequest"
+      responses:
+        "200":
+          description: Updated submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/submissions/{id}/final:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionID"
+    put:
+      operationId: finalizeSubmission
+      summary: Save the teacher-reviewed final score breakdown
+      description: |
+        Accepts a full edited `sections` breakdown and/or compact `overrides`.
+        Only differences from `ai_result` are stored as overrides. The AI result
+        is never modified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinalizeSubmissionRequest"
+      responses:
+        "200":
+          description: Finalized submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/submissions/{id}/retry:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionID"
+    post:
+      operationId: retrySubmission
+      summary: Requeue a failed submission
+      responses:
+        "202":
+          description: Submission requeued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -324,6 +522,13 @@ components:
         be `authenticated`. Do not send the Supabase secret key here.
   parameters:
     ExamID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SubmissionID:
       name: id
       in: path
       required: true
@@ -627,6 +832,365 @@ components:
         updated_at:
           type: string
           format: date-time
+    SubmissionStatus:
+      type: string
+      enum: [processing, review_needed, graded, failed]
+    SubmissionUploadURLRequest:
+      type: object
+      additionalProperties: false
+      required: [content_type, size_bytes]
+      properties:
+        file_name:
+          type: string
+          maxLength: 255
+        content_type:
+          type: string
+          enum: [image/jpeg, image/jpg, image/png, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 10485760
+    SubmissionUploadURL:
+      type: object
+      required: [upload_url, path, token]
+      properties:
+        upload_url:
+          type: string
+          description: Short-lived URL to PUT the image bytes to.
+        path:
+          type: string
+          description: Storage object path scoped to this teacher and exam.
+        token:
+          type: string
+    CreateSubmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [upload_id, image_paths]
+      properties:
+        upload_id:
+          type: string
+          format: uuid
+          description: Client-generated idempotency key for this answer sheet.
+        image_paths:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+        student_name:
+          type: string
+          nullable: true
+          maxLength: 150
+        absen:
+          type: integer
+          nullable: true
+          minimum: 1
+        class_name:
+          type: string
+          nullable: true
+          maxLength: 50
+    UpdateSubmissionRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        student_name:
+          type: string
+          nullable: true
+          maxLength: 150
+        absen:
+          type: integer
+          nullable: true
+          minimum: 1
+        class_name:
+          type: string
+          nullable: true
+          maxLength: 50
+    FinalizeSubmissionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sections:
+          type: array
+          description: Full teacher-edited breakdown; only number and awarded points are used.
+          items:
+            $ref: "#/components/schemas/FinalizeSection"
+        overrides:
+          type: array
+          description: Compact question-level overrides. May be combined with sections.
+          items:
+            $ref: "#/components/schemas/QuestionOverride"
+        total_centipoints:
+          type: integer
+          description: Accepted for compatibility; totals are recomputed.
+        max_centipoints:
+          type: integer
+          description: Accepted for compatibility; totals are recomputed.
+        wrong_questions:
+          type: array
+          description: Accepted for compatibility; wrong questions are recomputed.
+          items:
+            $ref: "#/components/schemas/WrongQuestion"
+    FinalizeSection:
+      type: object
+      additionalProperties: false
+      required: [type, items]
+      properties:
+        type:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        subtotal_centipoints:
+          type: integer
+        max_centipoints:
+          type: integer
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/FinalizeItem"
+    FinalizeItem:
+      type: object
+      additionalProperties: false
+      required: [number, awarded_centipoints]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        expected:
+          type: string
+        given:
+          type: string
+        awarded_centipoints:
+          type: integer
+          minimum: 0
+        max_centipoints:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+        reason:
+          type: string
+          nullable: true
+        overridden:
+          type: boolean
+    QuestionOverride:
+      type: object
+      additionalProperties: false
+      required: [section, number, awarded_centipoints]
+      properties:
+        section:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        number:
+          type: integer
+          minimum: 1
+        awarded_centipoints:
+          type: integer
+          minimum: 0
+    ExtractedField:
+      type: object
+      required: [value, status]
+      properties:
+        value:
+          type: string
+        status:
+          type: string
+          enum: [clear, ambiguous, blank, unreadable]
+    ExtractedStudent:
+      type: object
+      required: [name, absen, class_name]
+      properties:
+        name:
+          $ref: "#/components/schemas/ExtractedField"
+        absen:
+          $ref: "#/components/schemas/ExtractedField"
+        class_name:
+          $ref: "#/components/schemas/ExtractedField"
+    SubmissionAnswer:
+      type: object
+      required: [number, value, status]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        value:
+          type: string
+        raw_text:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [clear, ambiguous, blank, unreadable]
+    SubmissionAnswerSection:
+      type: object
+      required: [type, items]
+      properties:
+        type:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubmissionAnswer"
+    ExtractedSheet:
+      type: object
+      required: [student, sections]
+      properties:
+        student:
+          $ref: "#/components/schemas/ExtractedStudent"
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubmissionAnswerSection"
+    ScoreItem:
+      type: object
+      required: [number, expected, given, awarded_centipoints, max_centipoints, status, overridden]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        expected:
+          type: string
+        given:
+          type: string
+        awarded_centipoints:
+          type: integer
+          minimum: 0
+        max_centipoints:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [correct, wrong, blank, partial, unreadable]
+        reason:
+          type: string
+          nullable: true
+        overridden:
+          type: boolean
+    ScoreSection:
+      type: object
+      required: [type, subtotal_centipoints, max_centipoints, items]
+      properties:
+        type:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        subtotal_centipoints:
+          type: integer
+        max_centipoints:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoreItem"
+    WrongQuestion:
+      type: object
+      required: [section, number]
+      properties:
+        section:
+          type: string
+          enum: [multiple_choice, short_answer, essay]
+        number:
+          type: integer
+          minimum: 1
+    ScoreResult:
+      type: object
+      required: [sections, total_centipoints, max_centipoints, wrong_questions]
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoreSection"
+        total_centipoints:
+          type: integer
+        max_centipoints:
+          type: integer
+        wrong_questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrongQuestion"
+    Submission:
+      type: object
+      required: [id, exam_id, upload_id, image_paths, status, attempts, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        exam_id:
+          type: string
+          format: uuid
+        upload_id:
+          type: string
+          format: uuid
+        student_name:
+          type: string
+          nullable: true
+        absen:
+          type: integer
+          nullable: true
+        class_name:
+          type: string
+          nullable: true
+        image_paths:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: "#/components/schemas/SubmissionStatus"
+        error_code:
+          type: string
+          nullable: true
+        attempts:
+          type: integer
+          minimum: 0
+        extracted:
+          allOf:
+            - $ref: "#/components/schemas/ExtractedSheet"
+          nullable: true
+        ai_result:
+          allOf:
+            - $ref: "#/components/schemas/ScoreResult"
+          nullable: true
+        final_result:
+          allOf:
+            - $ref: "#/components/schemas/ScoreResult"
+          nullable: true
+        ai_total_centipoints:
+          type: integer
+          nullable: true
+        final_total_centipoints:
+          type: integer
+          nullable: true
+        max_centipoints:
+          type: integer
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        prompt_version:
+          type: string
+          nullable: true
+        finalized_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SubmissionList:
+      type: object
+      required: [submissions, limit, offset]
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Submission"
+        limit:
+          type: integer
+        offset:
+          type: integer
     ErrorEnvelope:
       type: object
       required: [error]

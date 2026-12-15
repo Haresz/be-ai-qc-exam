@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,7 +29,7 @@ type App struct {
 	Handler http.Handler
 
 	workerCancel context.CancelFunc
-	workerDone   chan struct{}
+	workerWG     sync.WaitGroup
 }
 
 // Options injects external dependencies for tests.
@@ -113,15 +114,20 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts ...Opti
 	scoringService := service.NewScoringService(scoringRepo)
 	answerKeyRepo := repo.NewAnswerKeyRepo(pool)
 	answerKeyService := service.NewAnswerKeyService(examRepo, answerKeyRepo, imageStore)
+	submissionRepo := repo.NewSubmissionRepo(pool)
+	submissionService := service.NewSubmissionService(
+		examRepo, submissionRepo, imageStore, answerKeyService, scoringService,
+	)
 
 	handler := httpapi.NewRouter(httpapi.Deps{
-		Config:     cfg,
-		Logger:     log,
-		DB:         pool,
-		Exams:      examService,
-		Scoring:    scoringService,
-		AnswerKeys: answerKeyService,
-		Verifier:   verifier,
+		Config:      cfg,
+		Logger:      log,
+		DB:          pool,
+		Exams:       examService,
+		Scoring:     scoringService,
+		AnswerKeys:  answerKeyService,
+		Submissions: submissionService,
+		Verifier:    verifier,
 	})
 
 	application := &App{
@@ -141,14 +147,28 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts ...Opti
 			Model:         cfg.GeminiModel,
 			PromptVersion: ai.PromptVersion,
 		})
-		done := make(chan struct{})
+		submissionWorker := worker.NewSubmissionWorker(worker.SubmissionWorkerConfig{
+			Store:         submissionRepo,
+			Images:        imageStore,
+			AI:            aiClient,
+			Keys:          answerKeyService,
+			Scoring:       scoringService,
+			Logger:        log,
+			Model:         cfg.GeminiModel,
+			PromptVersion: ai.PromptVersion,
+		})
 		application.workerCancel = workerCancel
-		application.workerDone = done
+		application.workerWG.Add(2)
 		go func() {
-			defer close(done)
+			defer application.workerWG.Done()
 			answerKeyWorker.Run(workerCtx)
 		}()
-		log.InfoContext(ctx, "answer-key worker started", "model", cfg.GeminiModel, "prompt_version", ai.PromptVersion)
+		go func() {
+			defer application.workerWG.Done()
+			submissionWorker.Run(workerCtx)
+		}()
+		log.InfoContext(ctx, "background workers started",
+			"model", cfg.GeminiModel, "prompt_version", ai.PromptVersion)
 	}
 
 	return application, nil
@@ -159,9 +179,7 @@ func (a *App) Close() {
 	if a.workerCancel != nil {
 		a.workerCancel()
 	}
-	if a.workerDone != nil {
-		<-a.workerDone
-	}
+	a.workerWG.Wait()
 	if a.Pool != nil {
 		a.Pool.Close()
 	}

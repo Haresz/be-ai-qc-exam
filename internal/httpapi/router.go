@@ -17,18 +17,22 @@ import (
 
 // Deps are the router dependencies wired at boot.
 type Deps struct {
-	Config     *config.Config
-	Logger     *slog.Logger
-	DB         Pinger
-	Exams      *service.ExamService
-	Scoring    *service.ScoringService
-	AnswerKeys *service.AnswerKeyService
-	Verifier   auth.Verifier
+	Config      *config.Config
+	Logger      *slog.Logger
+	DB          Pinger
+	Exams       *service.ExamService
+	Scoring     *service.ScoringService
+	AnswerKeys  *service.AnswerKeyService
+	Submissions *service.SubmissionService
+	Verifier    auth.Verifier
 }
 
 // NewRouter builds the application HTTP handler.
 func NewRouter(d Deps) http.Handler {
-	handler := &Handler{exams: d.Exams, scoring: d.Scoring, answerKeys: d.AnswerKeys, log: d.Logger}
+	handler := &Handler{
+		exams: d.Exams, scoring: d.Scoring, answerKeys: d.AnswerKeys,
+		submissions: d.Submissions, log: d.Logger,
+	}
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
@@ -60,6 +64,13 @@ func NewRouter(d Deps) http.Handler {
 		r.Post("/exams/{id}/answer-key/extract", handler.extractAnswerKey)
 		r.Get("/exams/{id}/answer-key", handler.getAnswerKey)
 		r.Put("/exams/{id}/answer-key/confirm", handler.confirmAnswerKey)
+		r.Post("/exams/{id}/submissions/upload-url", handler.createSubmissionUploadURL)
+		r.Post("/exams/{id}/submissions", handler.createSubmission)
+		r.Get("/exams/{id}/submissions", handler.listSubmissions)
+		r.Get("/submissions/{id}", handler.getSubmission)
+		r.Patch("/submissions/{id}", handler.updateSubmission)
+		r.Put("/submissions/{id}/final", handler.finalizeSubmission)
+		r.Post("/submissions/{id}/retry", handler.retrySubmission)
 	})
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {

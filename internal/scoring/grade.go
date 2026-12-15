@@ -251,3 +251,9 @@ func hasOverride(overrides map[questionKey]domain.QuestionOverride, id questionK
 	_, ok := overrides[id]
 	return ok
 }
+
+// QuestionMaxCentipoints returns the maximum centipoints for one configured
+// question, including per-question overrides.
+func QuestionMaxCentipoints(section domain.ScoringSection, number int) (int, error) {
+	return itemMaxCentipoints(section, number)
+}

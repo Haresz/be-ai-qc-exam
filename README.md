@@ -23,7 +23,8 @@ the shell. If `make` is unavailable, use `go run ./cmd/env-check` and
 - **Phase 2:** adds the required `SUPABASE_SECRET_KEY` for server-side
   Storage/admin calls. It is sent only in the `apikey` header.
 - **Phase 3:** adds required `GEMINI_API_KEY` and `GEMINI_MODEL`.
-- **Phase 4 (current):** the answer-key flow uses the Phase 2 and Phase 3 values;
+- **Phase 4:** the answer-key flow uses the Phase 2 and Phase 3 values.
+- **Phase 5 (current):** the student-submission flow uses the same values;
   there are no additional environment variables.
 
 Optional defaults: `PORT=8080`, `LOG_LEVEL=info`, `GEMINI_THINKING_LEVEL=low`,
@@ -49,6 +50,13 @@ The answer-key worker runs inside the API process. It claims queued jobs with
 extraction twice, and forces any disagreeing question to `ambiguous`. The API
 exposes signed upload, extract (`202`), get, and confirm endpoints; confirmation
 sets the exam to `key_confirmed` and is the only state grading may use.
+
+The submission worker uses the same in-process claim loop for student answer
+sheets. It downloads sheet images, extracts answers, grades essays, and applies
+deterministic scoring against the confirmed key. The API exposes submission
+upload, create (idempotent by `upload_id`), list, get, student update, finalize,
+and retry endpoints. Raw AI output stays in `extracted`/`ai_result`; teacher
+edits are stored only in `final_result`.
 
 ```sh
 go test ./internal/ai
