@@ -74,6 +74,43 @@ func (q *Queries) CreateExam(ctx context.Context, arg CreateExamParams) (Exam, e
 	return i, err
 }
 
+const deleteExam = `-- name: DeleteExam :one
+with object_paths as (
+  select unnest(ak.image_paths) as path
+  from public.answer_keys ak
+  where ak.exam_id = $1
+    and ak.teacher_id = $2
+  union all
+  select unnest(s.image_paths) as path
+  from public.submissions s
+  where s.exam_id = $1
+    and s.teacher_id = $2
+),
+deleted as (
+  delete from public.exams
+  where id = $1
+    and teacher_id = $2
+  returning id
+)
+select coalesce(paths.paths, '{}'::text[])::text[] as paths
+from deleted d
+left join lateral (
+  select array_agg(object_paths.path) as paths from object_paths
+) paths on true
+`
+
+type DeleteExamParams struct {
+	ID        uuid.UUID `json:"id"`
+	TeacherID uuid.UUID `json:"teacher_id"`
+}
+
+func (q *Queries) DeleteExam(ctx context.Context, arg DeleteExamParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, deleteExam, arg.ID, arg.TeacherID)
+	var paths []string
+	err := row.Scan(&paths)
+	return paths, err
+}
+
 const getExam = `-- name: GetExam :one
 select id, teacher_id, title, subject, class_name, status, created_at, updated_at
 from public.exams

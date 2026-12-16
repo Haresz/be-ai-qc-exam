@@ -50,6 +50,10 @@ func NewRouter(d Deps) http.Handler {
 	router.Get("/healthz", health)
 	router.Get("/readyz", ready(d.DB, d.Logger))
 
+	limiter := newRateLimiter(d.Config.RateLimitUploadsPerMinute, d.Config.RateLimitJobsPerMinute)
+	uploadLimit := rateLimit(d.Logger, limiter, rateLimitUpload)
+	jobLimit := rateLimit(d.Logger, limiter, rateLimitJob)
+
 	router.Route("/v1", func(r chi.Router) {
 		r.Use(authMiddleware(d.Verifier, d.Logger))
 
@@ -58,19 +62,20 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/exams/{id}", handler.getExam)
 		r.Patch("/exams/{id}", handler.updateExam)
 		r.Delete("/exams/{id}", handler.archiveExam)
+		r.Delete("/exams/{id}/permanent", handler.deleteExamPermanent)
 		r.Get("/exams/{id}/scoring", handler.getScoring)
 		r.Put("/exams/{id}/scoring", handler.putScoring)
-		r.Post("/exams/{id}/answer-key/upload-url", handler.createAnswerKeyUploadURL)
-		r.Post("/exams/{id}/answer-key/extract", handler.extractAnswerKey)
+		r.With(uploadLimit).Post("/exams/{id}/answer-key/upload-url", handler.createAnswerKeyUploadURL)
+		r.With(jobLimit).Post("/exams/{id}/answer-key/extract", handler.extractAnswerKey)
 		r.Get("/exams/{id}/answer-key", handler.getAnswerKey)
 		r.Put("/exams/{id}/answer-key/confirm", handler.confirmAnswerKey)
-		r.Post("/exams/{id}/submissions/upload-url", handler.createSubmissionUploadURL)
-		r.Post("/exams/{id}/submissions", handler.createSubmission)
+		r.With(uploadLimit).Post("/exams/{id}/submissions/upload-url", handler.createSubmissionUploadURL)
+		r.With(jobLimit).Post("/exams/{id}/submissions", handler.createSubmission)
 		r.Get("/exams/{id}/submissions", handler.listSubmissions)
 		r.Get("/submissions/{id}", handler.getSubmission)
 		r.Patch("/submissions/{id}", handler.updateSubmission)
 		r.Put("/submissions/{id}/final", handler.finalizeSubmission)
-		r.Post("/submissions/{id}/retry", handler.retrySubmission)
+		r.With(jobLimit).Post("/submissions/{id}/retry", handler.retrySubmission)
 	})
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {

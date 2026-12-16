@@ -54,3 +54,34 @@ func TestSupabaseClientDownloadNotFound(t *testing.T) {
 	_, err = client.Download(t.Context(), "teacher/exam/missing.jpg")
 	require.ErrorIs(t, err, domain.ErrNotFound)
 }
+
+func TestSupabaseClientDeleteObjects(t *testing.T) {
+	t.Parallel()
+
+	var called bool
+	var gotBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		require.Equal(t, http.MethodDelete, r.Method)
+		require.Equal(t, "/storage/v1/object/exam-images", r.URL.Path)
+		require.Equal(t, "sb_secret_test", r.Header.Get("apikey"))
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+
+		buf := make([]byte, 256)
+		n, _ := r.Body.Read(buf)
+		gotBody = string(buf[:n])
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewSupabase(SupabaseConfig{BaseURL: server.URL, SecretKey: "sb_secret_test"})
+	require.NoError(t, err)
+
+	require.NoError(t, client.DeleteObjects(t.Context(), nil))
+	require.False(t, called)
+
+	require.NoError(t, client.DeleteObjects(t.Context(), []string{"teacher/exam/key.jpg", "teacher/exam/sub.jpg"}))
+	require.True(t, called)
+	require.JSONEq(t, `{"prefixes":["teacher/exam/key.jpg","teacher/exam/sub.jpg"]}`, gotBody)
+}

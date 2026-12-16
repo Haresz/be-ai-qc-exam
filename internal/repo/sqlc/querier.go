@@ -19,6 +19,7 @@ type Querier interface {
 	ConfirmAnswerKey(ctx context.Context, arg ConfirmAnswerKeyParams) (ConfirmAnswerKeyRow, error)
 	CreateExam(ctx context.Context, arg CreateExamParams) (Exam, error)
 	CreateSubmission(ctx context.Context, arg CreateSubmissionParams) (Submission, error)
+	DeleteExam(ctx context.Context, arg DeleteExamParams) ([]string, error)
 	FailAnswerKeyExtraction(ctx context.Context, arg FailAnswerKeyExtractionParams) (AnswerKey, error)
 	FailSubmission(ctx context.Context, arg FailSubmissionParams) (Submission, error)
 	FinalizeSubmission(ctx context.Context, arg FinalizeSubmissionParams) (SubmissionResult, error)

@@ -26,10 +26,14 @@ the shell. If `make` is unavailable, use `go run ./cmd/env-check` and
 - **Phase 4:** the answer-key flow uses the Phase 2 and Phase 3 values.
 - **Phase 5 (current):** the student-submission flow uses the same values;
   there are no additional environment variables.
+- **Phase 6 (current):** hardening uses the same values as Phase 5. Permanent
+  exam deletion removes DB rows and Storage objects. Upload/extract endpoints
+  are per-teacher in-process rate-limited.
 
 Optional defaults: `PORT=8080`, `LOG_LEVEL=info`, `GEMINI_THINKING_LEVEL=low`,
-`AI_CONCURRENCY=2`. `SUPABASE_PUBLISHABLE_KEY` is optional and unused by the
-backend.
+`AI_CONCURRENCY=2`, `RATE_LIMIT_UPLOADS_PER_MINUTE=60`,
+`RATE_LIMIT_JOBS_PER_MINUTE=30`. `SUPABASE_PUBLISHABLE_KEY` is optional and
+unused by the backend.
 
 JWKS is the documented auth mode and verifies `ES256` tokens with audience
 `authenticated`. HS256 is supported as an alternative when both `SUPABASE_URL`
@@ -80,13 +84,23 @@ make fmt
 make vet
 make lint
 make test
+CGO_ENABLED=1 CC="$HOME/.local/zig/zig cc" CXX="$HOME/.local/zig/zig c++" go test -race -count=1 ./...
 make sqlc-check
-make migrate-check
+go test ./e2e -run TestOpenAPISpecValid
 ```
 
-API contract: [`openapi.yaml`](openapi.yaml). Schema migrations live in
+API contract: [`openapi.yaml`](openapi.yaml). OpenAPI is validated in e2e
+tests (`TestOpenAPISpecValid`, and the live contract test when a DB is
+available). Schema migrations live in
 [`supabase/migrations`](supabase/migrations).
 
 End-to-end tests run against a real Postgres. Set `TEST_DATABASE_URL` to reuse
 an existing database, or let the test harness start one with Docker. Set
 `REQUIRE_E2E=1` to fail instead of skip when no database is available.
+
+## Docker (optional)
+
+```sh
+docker build -t ai-qc-exam-api .
+docker run --rm -p 8080:8080 --env-file .env ai-qc-exam-api
+```

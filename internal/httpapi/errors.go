@@ -58,6 +58,8 @@ func mapError(err error) (status int, code, message string, details any) {
 		return http.StatusServiceUnavailable, "ai_unavailable", "AI service is unavailable", nil
 	case errors.Is(err, domain.ErrRateLimited):
 		return http.StatusTooManyRequests, "rate_limited", "AI rate limit reached", nil
+	case errors.Is(err, domain.ErrTooManyRequests):
+		return http.StatusTooManyRequests, "rate_limited", "too many requests", nil
 	case errors.Is(err, domain.ErrUnreadableImage):
 		return http.StatusUnprocessableEntity, "unreadable_image", "image could not be read", nil
 	case errors.Is(err, domain.ErrAIInvalidResponse):

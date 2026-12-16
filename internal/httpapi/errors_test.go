@@ -26,6 +26,7 @@ func TestMapError(t *testing.T) {
 		{"unauthorized", domain.ErrUnauthorized, http.StatusUnauthorized, "unauthorized"},
 		{"not found", fmt.Errorf("wrap: %w", domain.ErrNotFound), http.StatusNotFound, "not_found"},
 		{"conflict", domain.ErrConflict, http.StatusConflict, "conflict"},
+		{"rate limited", domain.ErrTooManyRequests, http.StatusTooManyRequests, "rate_limited"},
 		{"not ready", errNotReady, http.StatusServiceUnavailable, "not_ready"},
 		{"method", errMethodNotAllowed, http.StatusMethodNotAllowed, "method_not_allowed"},
 		{"internal", errors.New("boom"), http.StatusInternalServerError, "internal_error"},

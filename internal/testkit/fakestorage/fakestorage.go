@@ -58,3 +58,13 @@ func (c *Client) Has(objectPath string) bool {
 	_, ok := c.objects[objectPath]
 	return ok
 }
+
+// DeleteObjects removes previously stored objects.
+func (c *Client) DeleteObjects(_ context.Context, objectPaths []string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, objectPath := range objectPaths {
+		delete(c.objects, objectPath)
+	}
+	return nil
+}

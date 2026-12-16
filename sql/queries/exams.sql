@@ -32,3 +32,27 @@ set status = 'archived'
 where id = $1
   and teacher_id = $2
 returning *;
+
+-- name: DeleteExam :one
+with object_paths as (
+  select unnest(ak.image_paths) as path
+  from public.answer_keys ak
+  where ak.exam_id = sqlc.arg(id)
+    and ak.teacher_id = sqlc.arg(teacher_id)
+  union all
+  select unnest(s.image_paths) as path
+  from public.submissions s
+  where s.exam_id = sqlc.arg(id)
+    and s.teacher_id = sqlc.arg(teacher_id)
+),
+deleted as (
+  delete from public.exams
+  where id = sqlc.arg(id)
+    and teacher_id = sqlc.arg(teacher_id)
+  returning id
+)
+select coalesce(paths.paths, '{}'::text[])::text[] as paths
+from deleted d
+left join lateral (
+  select array_agg(object_paths.path) as paths from object_paths
+) paths on true;

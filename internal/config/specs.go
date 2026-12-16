@@ -22,11 +22,13 @@ const (
 	Phase4
 	// Phase5 covers student submission upload, extraction, grading, and review.
 	Phase5
+	// Phase6 covers hardening: rate limits, retention deletion, and contract checks.
+	Phase6
 )
 
 // CurrentPhase is the phase whose requirements are enforced at boot. Change
 // this single constant when a later phase starts.
-const CurrentPhase = Phase5
+const CurrentPhase = Phase6
 
 // SupabaseAudience is the expected "aud" claim of Supabase access tokens.
 const SupabaseAudience = "authenticated"
@@ -52,6 +54,8 @@ var envSpecs = []varSpec{
 	{Name: "GEMINI_MODEL", Feature: "Phase 3: AI grading", RequiredFrom: Phase3},
 	{Name: "GEMINI_THINKING_LEVEL", Feature: "Phase 3: AI grading", check: checkEnum("minimal", "low", "medium", "high")},
 	{Name: "AI_CONCURRENCY", Feature: "Phase 3: AI grading", check: checkIntRange(1, 64)},
+	{Name: "RATE_LIMIT_UPLOADS_PER_MINUTE", Feature: "Phase 6: per-teacher upload rate limit", check: checkIntRange(1, 100000)},
+	{Name: "RATE_LIMIT_JOBS_PER_MINUTE", Feature: "Phase 6: per-teacher extraction rate limit", check: checkIntRange(1, 100000)},
 }
 
 // EnvStatus is the result of checking one environment variable.

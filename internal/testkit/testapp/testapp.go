@@ -107,18 +107,20 @@ func Start(t *testing.T, opts ...Option) *App {
 
 func testConfig(databaseURL string) *config.Config {
 	return &config.Config{
-		Port:                0,
-		DatabaseURL:         databaseURL,
-		SupabaseURL:         "https://test.supabase.co",
-		SupabaseJWTSecret:   testauth.Secret,
-		SupabaseSecretKey:   "test-secret-key",
-		AuthMode:            config.AuthModeHS256,
-		GeminiAPIKey:        "test-gemini-key",
-		GeminiModel:         "test-model",
-		GeminiThinkingLevel: config.ThinkingLow,
-		AIConcurrency:       2,
-		AllowedOrigin:       "http://localhost:5173",
-		LogLevel:            slog.LevelError,
+		Port:                      0,
+		DatabaseURL:               databaseURL,
+		SupabaseURL:               "https://test.supabase.co",
+		SupabaseJWTSecret:         testauth.Secret,
+		SupabaseSecretKey:         "test-secret-key",
+		AuthMode:                  config.AuthModeHS256,
+		GeminiAPIKey:              "test-gemini-key",
+		GeminiModel:               "test-model",
+		GeminiThinkingLevel:       config.ThinkingLow,
+		AIConcurrency:             2,
+		AllowedOrigin:             "http://localhost:5173",
+		LogLevel:                  slog.LevelError,
+		RateLimitUploadsPerMinute: 1000,
+		RateLimitJobsPerMinute:    1000,
 	}
 }
 

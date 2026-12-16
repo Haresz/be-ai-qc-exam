@@ -53,6 +53,9 @@ type Config struct {
 
 	AllowedOrigin string
 	LogLevel      slog.Level
+
+	RateLimitUploadsPerMinute int
+	RateLimitJobsPerMinute    int
 }
 
 // SupabaseIssuer is the expected "iss" claim of Supabase access tokens.
@@ -102,20 +105,22 @@ func LoadForPhase(lookup Lookup, phase Phase) (*Config, error) {
 	}
 
 	cfg := &Config{
-		Port:                   intValue(values["PORT"], 8080),
-		DatabaseURL:            values["DATABASE_URL"],
-		SupabaseURL:            values["SUPABASE_URL"],
-		SupabaseJWKSURL:        values["SUPABASE_JWKS_URL"],
-		SupabaseJWTSecret:      values["SUPABASE_JWT_SECRET"],
-		SupabaseSecretKey:      values["SUPABASE_SECRET_KEY"],
-		SupabasePublishableKey: values["SUPABASE_PUBLISHABLE_KEY"],
-		AuthMode:               authMode,
-		GeminiAPIKey:           values["GEMINI_API_KEY"],
-		GeminiModel:            values["GEMINI_MODEL"],
-		GeminiThinkingLevel:    parseThinkingLevel(values["GEMINI_THINKING_LEVEL"]),
-		AIConcurrency:          intValue(values["AI_CONCURRENCY"], 2),
-		AllowedOrigin:          values["ALLOWED_ORIGIN"],
-		LogLevel:               parseLogLevel(values["LOG_LEVEL"]),
+		Port:                      intValue(values["PORT"], 8080),
+		DatabaseURL:               values["DATABASE_URL"],
+		SupabaseURL:               values["SUPABASE_URL"],
+		SupabaseJWKSURL:           values["SUPABASE_JWKS_URL"],
+		SupabaseJWTSecret:         values["SUPABASE_JWT_SECRET"],
+		SupabaseSecretKey:         values["SUPABASE_SECRET_KEY"],
+		SupabasePublishableKey:    values["SUPABASE_PUBLISHABLE_KEY"],
+		AuthMode:                  authMode,
+		GeminiAPIKey:              values["GEMINI_API_KEY"],
+		GeminiModel:               values["GEMINI_MODEL"],
+		GeminiThinkingLevel:       parseThinkingLevel(values["GEMINI_THINKING_LEVEL"]),
+		AIConcurrency:             intValue(values["AI_CONCURRENCY"], 2),
+		AllowedOrigin:             values["ALLOWED_ORIGIN"],
+		LogLevel:                  parseLogLevel(values["LOG_LEVEL"]),
+		RateLimitUploadsPerMinute: intValue(values["RATE_LIMIT_UPLOADS_PER_MINUTE"], 60),
+		RateLimitJobsPerMinute:    intValue(values["RATE_LIMIT_JOBS_PER_MINUTE"], 30),
 	}
 
 	if len(errs) > 0 {

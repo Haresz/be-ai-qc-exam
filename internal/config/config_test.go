@@ -42,6 +42,8 @@ func TestLoadDefaults(t *testing.T) {
 	require.Equal(t, "sb_secret_test", cfg.SupabaseSecretKey)
 	require.Empty(t, cfg.SupabasePublishableKey)
 	require.Equal(t, "https://example.supabase.co/auth/v1", cfg.SupabaseIssuer())
+	require.Equal(t, 60, cfg.RateLimitUploadsPerMinute)
+	require.Equal(t, 30, cfg.RateLimitJobsPerMinute)
 }
 
 func TestLoadHS256Mode(t *testing.T) {
@@ -166,6 +168,8 @@ func TestLoadRejectsBadValues(t *testing.T) {
 		{"port range", func(e map[string]string) { e["PORT"] = "70000" }, "PORT"},
 		{"bad concurrency", func(e map[string]string) { e["AI_CONCURRENCY"] = "0" }, "AI_CONCURRENCY"},
 		{"non-integer concurrency", func(e map[string]string) { e["AI_CONCURRENCY"] = "many" }, "AI_CONCURRENCY"},
+		{"bad upload rate limit", func(e map[string]string) { e["RATE_LIMIT_UPLOADS_PER_MINUTE"] = "0" }, "RATE_LIMIT_UPLOADS_PER_MINUTE"},
+		{"bad job rate limit", func(e map[string]string) { e["RATE_LIMIT_JOBS_PER_MINUTE"] = "x" }, "RATE_LIMIT_JOBS_PER_MINUTE"},
 		{"bad database url", func(e map[string]string) { e["DATABASE_URL"] = "mysql://x" }, "DATABASE_URL"},
 		{"bad supabase url", func(e map[string]string) { e["SUPABASE_URL"] = "not-a-url" }, "SUPABASE_URL"},
 		{"bad jwks url", func(e map[string]string) { e["SUPABASE_JWKS_URL"] = "not-a-url" }, "SUPABASE_JWKS_URL"},

@@ -126,6 +126,37 @@ func (c *SupabaseClient) Download(ctx context.Context, objectPath string) ([]byt
 	return raw, nil
 }
 
+// DeleteObjects removes one or more private objects. Missing objects are
+// treated as already deleted by Supabase.
+func (c *SupabaseClient) DeleteObjects(ctx context.Context, objectPaths []string) error {
+	if len(objectPaths) == 0 {
+		return nil
+	}
+	payload, err := json.Marshal(struct {
+		Prefixes []string `json:"prefixes"`
+	}{Prefixes: objectPaths})
+	if err != nil {
+		return fmt.Errorf("encode storage delete request: %w", err)
+	}
+	endpoint := c.baseURL + "/storage/v1/object/" + c.bucket
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("create storage delete request: %w", err)
+	}
+	c.setHeaders(req)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("delete storage objects: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return responseError("delete storage objects", resp)
+	}
+	return nil
+}
+
 func (c *SupabaseClient) setHeaders(req *http.Request) {
 	req.Header.Set("apikey", c.secretKey)
 	req.Header.Set("Accept", "application/json")

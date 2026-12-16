@@ -89,6 +89,19 @@ func (r *ExamRepo) Update(ctx context.Context, teacherID, id uuid.UUID, in domai
 	return toDomainExam(row), nil
 }
 
+// Delete permanently removes an exam and returns all image paths that were
+// attached to its answer key and submissions.
+func (r *ExamRepo) Delete(ctx context.Context, teacherID, id uuid.UUID) ([]string, error) {
+	paths, err := r.q.DeleteExam(ctx, sqlcgen.DeleteExamParams{ID: id, TeacherID: teacherID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("delete exam %s: %w", id, err)
+	}
+	return paths, nil
+}
+
 // Archive soft-deletes an exam owned by teacherID.
 func (r *ExamRepo) Archive(ctx context.Context, teacherID, id uuid.UUID) (*domain.Exam, error) {
 	row, err := r.q.ArchiveExam(ctx, sqlcgen.ArchiveExamParams{ID: id, TeacherID: teacherID})

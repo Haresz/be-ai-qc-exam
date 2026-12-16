@@ -109,7 +109,16 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts ...Opti
 	}
 
 	examRepo := repo.NewExamRepo(pool)
-	examService := service.NewExamService(examRepo)
+	var objectDeleter service.ObjectDeleter
+	if deleter, ok := imageStore.(service.ObjectDeleter); ok {
+		objectDeleter = deleter
+	} else {
+		log.WarnContext(ctx, "storage client does not support object deletion")
+	}
+	examService := service.NewExamService(examRepo, service.ExamCleanup{
+		Deleter: examRepo,
+		Objects: objectDeleter,
+	})
 	scoringRepo := repo.NewScoringRepo(pool)
 	scoringService := service.NewScoringService(scoringRepo)
 	answerKeyRepo := repo.NewAnswerKeyRepo(pool)

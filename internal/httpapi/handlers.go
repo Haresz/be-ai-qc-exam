@@ -103,6 +103,10 @@ func (h *Handler) updateExam(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) archiveExam(w http.ResponseWriter, r *http.Request) {
+	if wantsPermanentDelete(r) {
+		h.deleteExamPermanent(w, r)
+		return
+	}
 	id, err := uuidParam(r, "id")
 	if err != nil {
 		h.writeError(w, r, err)
@@ -115,6 +119,30 @@ func (h *Handler) archiveExam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toExamResponse(exam))
+}
+
+func (h *Handler) deleteExamPermanent(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	if err := h.exams.DeletePermanent(r.Context(), auth.TeacherID(r.Context()), id); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func wantsPermanentDelete(r *http.Request) bool {
+	for _, key := range []string{"permanent", "hard"} {
+		value, err := strconv.ParseBool(r.URL.Query().Get(key))
+		if err == nil && value {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {

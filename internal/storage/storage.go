@@ -20,3 +20,8 @@ type Client interface {
 	CreateSignedUploadURL(ctx context.Context, objectPath string) (SignedUpload, error)
 	Download(ctx context.Context, objectPath string) ([]byte, error)
 }
+
+// ObjectDeleter removes private objects during exam retention deletion.
+type ObjectDeleter interface {
+	DeleteObjects(ctx context.Context, objectPaths []string) error
+}

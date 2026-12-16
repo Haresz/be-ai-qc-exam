@@ -26,6 +26,8 @@ var (
 	ErrAIInvalidResponse = errors.New("ai invalid response")
 	// ErrKeyNotConfirmed marks grading attempted before the answer key is confirmed.
 	ErrKeyNotConfirmed = errors.New("key not confirmed")
+	// ErrTooManyRequests marks a per-teacher rate limit rejection.
+	ErrTooManyRequests = errors.New("too many requests")
 )
 
 // ScoringTotalMismatchError reports the configured and actual scoring totals.

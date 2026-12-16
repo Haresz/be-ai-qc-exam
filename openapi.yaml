@@ -151,7 +151,15 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
     delete:
       operationId: archiveExam
-      summary: Archive an exam (soft delete)
+      summary: Archive an exam (soft delete) or permanently delete it
+      parameters:
+        - name: permanent
+          in: query
+          required: false
+          description: When true, permanently removes the exam, child rows, and Storage objects instead of archiving.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Archived exam
@@ -159,6 +167,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Exam"
+        "204":
+          description: Exam and attached Storage objects permanently deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/exams/{id}/permanent:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    delete:
+      operationId: deleteExamPermanent
+      summary: Permanently delete an exam, its database rows, and its Storage objects
+      responses:
+        "204":
+          description: Exam and attached Storage objects permanently deleted
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -235,6 +260,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/exams/{id}/answer-key/extract:
     parameters:
       - $ref: "#/components/parameters/ExamID"
@@ -264,6 +291,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/exams/{id}/answer-key:
     parameters:
       - $ref: "#/components/parameters/ExamID"
@@ -341,6 +370,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/exams/{id}/submissions:
     parameters:
       - $ref: "#/components/parameters/ExamID"
@@ -380,6 +411,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     get:
       operationId: listSubmissions
       summary: List an exam's submissions
@@ -509,6 +542,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
@@ -562,6 +597,17 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     PayloadTooLarge:
       description: Request body exceeds the limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    TooManyRequests:
+      description: Per-teacher rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds until another request token is available
+          schema:
+            type: integer
       content:
         application/json:
           schema:

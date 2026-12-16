@@ -28,14 +28,38 @@ type ExamRepository interface {
 	Archive(ctx context.Context, teacherID, id uuid.UUID) (*domain.Exam, error)
 }
 
-// ExamService implements exam use cases.
-type ExamService struct {
-	repo ExamRepository
+// ExamDeleter permanently removes an exam and returns its image paths.
+type ExamDeleter interface {
+	Delete(ctx context.Context, teacherID, id uuid.UUID) ([]string, error)
 }
 
-// NewExamService builds an exam service.
-func NewExamService(repo ExamRepository) *ExamService {
-	return &ExamService{repo: repo}
+// ObjectDeleter removes stored image objects during exam deletion.
+type ObjectDeleter interface {
+	DeleteObjects(ctx context.Context, objectPaths []string) error
+}
+
+// ExamCleanup holds retention-deletion dependencies.
+type ExamCleanup struct {
+	Deleter ExamDeleter
+	Objects ObjectDeleter
+}
+
+// ExamService implements exam use cases.
+type ExamService struct {
+	repo    ExamRepository
+	deleter ExamDeleter
+	objects ObjectDeleter
+}
+
+// NewExamService builds an exam service. Cleanup is optional so lighter units
+// can keep using only the repository interface.
+func NewExamService(repo ExamRepository, cleanup ...ExamCleanup) *ExamService {
+	s := &ExamService{repo: repo}
+	if len(cleanup) > 0 {
+		s.deleter = cleanup[0].Deleter
+		s.objects = cleanup[0].Objects
+	}
+	return s
 }
 
 // Create validates and inserts a new draft exam.
@@ -165,4 +189,40 @@ func normalizeListFilter(filter domain.ListExamsFilter) (domain.ListExamsFilter,
 		return domain.ListExamsFilter{}, &domain.ValidationError{Fields: fields}
 	}
 	return filter, nil
+}
+
+// DeletePermanent hard-deletes an exam and removes every attached image from
+// object storage. Object paths are deleted after the database transaction so a
+// stale storage error cannot resurrect the exam.
+func (s *ExamService) DeletePermanent(ctx context.Context, teacherID, id uuid.UUID) error {
+	if s.deleter == nil {
+		return fmt.Errorf("delete exam %s: permanent deletion is not configured", id)
+	}
+	paths, err := s.deleter.Delete(ctx, teacherID, id)
+	if err != nil {
+		return fmt.Errorf("delete exam %s: %w", id, err)
+	}
+	if s.objects == nil || len(paths) == 0 {
+		return nil
+	}
+	if err := s.objects.DeleteObjects(ctx, uniqueStrings(paths)); err != nil {
+		return fmt.Errorf("delete exam %s objects: %w", id, err)
+	}
+	return nil
+}
+
+func uniqueStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
 }
