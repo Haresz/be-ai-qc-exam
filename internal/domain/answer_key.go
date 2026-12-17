@@ -30,6 +30,16 @@ func (s ExtractionStatus) Valid() bool {
 	}
 }
 
+// AnswerKeyInputMethod records whether the confirmed key came from AI review or manual entry.
+type AnswerKeyInputMethod string
+
+const (
+	// AnswerKeyInputAI marks a key confirmed from an AI extraction.
+	AnswerKeyInputAI AnswerKeyInputMethod = "ai"
+	// AnswerKeyInputManual marks a key entered directly by the teacher.
+	AnswerKeyInputManual AnswerKeyInputMethod = "manual"
+)
+
 // AnswerKeyRecord is the persisted answer-key state for one exam.
 type AnswerKeyRecord struct {
 	ID               uuid.UUID
@@ -38,6 +48,7 @@ type AnswerKeyRecord struct {
 	ExamStatus       ExamStatus
 	ImagePaths       []string
 	ExtractionStatus ExtractionStatus
+	InputMethod      AnswerKeyInputMethod
 	ErrorCode        *string
 	Attempts         int
 	Extracted        *AnswerKey
@@ -62,6 +73,7 @@ type AnswerKeyJob struct {
 type CompleteAnswerKeyInput struct {
 	JobID         uuid.UUID
 	TeacherID     uuid.UUID
+	Attempts      int
 	Extracted     AnswerKey
 	Model         string
 	PromptVersion string

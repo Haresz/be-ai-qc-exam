@@ -20,6 +20,8 @@ const (
 // AnswerKeyRepository is the persistence behavior AnswerKeyService needs.
 type AnswerKeyRepository interface {
 	StartExtraction(ctx context.Context, teacherID, examID uuid.UUID, imagePaths []string) (*domain.AnswerKeyRecord, error)
+	Retry(ctx context.Context, teacherID, examID uuid.UUID) (*domain.AnswerKeyRecord, error)
+	SaveManual(ctx context.Context, teacherID, examID uuid.UUID, key domain.AnswerKey) (*domain.AnswerKeyRecord, error)
 	Get(ctx context.Context, teacherID, examID uuid.UUID) (*domain.AnswerKeyRecord, error)
 	Confirm(ctx context.Context, teacherID, examID uuid.UUID, key domain.AnswerKey) (*domain.AnswerKeyRecord, error)
 }
@@ -94,6 +96,59 @@ func (s *AnswerKeyService) StartExtraction(
 	record, err := s.repo.StartExtraction(ctx, teacherID, examID, paths)
 	if err != nil {
 		return nil, fmt.Errorf("start answer-key extraction for exam %s: %w", examID, err)
+	}
+	return record, nil
+}
+
+// Retry re-queues a failed AI extraction with its original images.
+func (s *AnswerKeyService) Retry(
+	ctx context.Context,
+	teacherID, examID uuid.UUID,
+) (*domain.AnswerKeyRecord, error) {
+	current, err := s.repo.Get(ctx, teacherID, examID)
+	if err != nil {
+		return nil, fmt.Errorf("get answer key for retry %s: %w", examID, err)
+	}
+	if current.ExamStatus == domain.ExamStatusArchived ||
+		current.ExtractionStatus != domain.ExtractionStatusFailed ||
+		current.InputMethod != domain.AnswerKeyInputAI ||
+		len(current.ImagePaths) == 0 {
+		return nil, domain.ErrConflict
+	}
+	record, err := s.repo.Retry(ctx, teacherID, examID)
+	if err != nil {
+		return nil, fmt.Errorf("retry answer-key extraction for exam %s: %w", examID, err)
+	}
+	return record, nil
+}
+
+// SaveManual confirms a teacher-entered key without requiring a successful AI extraction.
+func (s *AnswerKeyService) SaveManual(
+	ctx context.Context,
+	teacherID, examID uuid.UUID,
+	key domain.AnswerKey,
+) (*domain.AnswerKeyRecord, error) {
+	key, err := validateAnswerKey(key)
+	if err != nil {
+		return nil, err
+	}
+	exam, err := s.exams.Get(ctx, teacherID, examID)
+	if err != nil {
+		return nil, fmt.Errorf("get exam %s for manual answer key: %w", examID, err)
+	}
+	if exam.Status == domain.ExamStatusArchived {
+		return nil, domain.ErrConflict
+	}
+	current, err := s.repo.Get(ctx, teacherID, examID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return nil, fmt.Errorf("get answer key for manual entry %s: %w", examID, err)
+	}
+	if current != nil && current.ExtractionStatus == domain.ExtractionStatusProcessing {
+		return nil, domain.ErrConflict
+	}
+	record, err := s.repo.SaveManual(ctx, teacherID, examID, key)
+	if err != nil {
+		return nil, fmt.Errorf("save manual answer key for exam %s: %w", examID, err)
 	}
 	return record, nil
 }

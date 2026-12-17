@@ -37,11 +37,27 @@ func (s stubExamRepo) Archive(context.Context, uuid.UUID, uuid.UUID) (*domain.Ex
 }
 
 type stubAnswerKeyRepo struct {
-	record *domain.AnswerKeyRecord
-	err    error
+	record    *domain.AnswerKeyRecord
+	err       error
+	retryErr  error
+	manualErr error
 }
 
 func (s stubAnswerKeyRepo) StartExtraction(context.Context, uuid.UUID, uuid.UUID, []string) (*domain.AnswerKeyRecord, error) {
+	return s.record, s.err
+}
+
+func (s stubAnswerKeyRepo) Retry(context.Context, uuid.UUID, uuid.UUID) (*domain.AnswerKeyRecord, error) {
+	if s.retryErr != nil {
+		return nil, s.retryErr
+	}
+	return s.record, s.err
+}
+
+func (s stubAnswerKeyRepo) SaveManual(context.Context, uuid.UUID, uuid.UUID, domain.AnswerKey) (*domain.AnswerKeyRecord, error) {
+	if s.manualErr != nil {
+		return nil, s.manualErr
+	}
 	return s.record, s.err
 }
 
@@ -104,4 +120,37 @@ func TestStartExtractionRejectsForeignPaths(t *testing.T) {
 
 	_, err := svc.StartExtraction(t.Context(), teacherID, examID, []string{uuid.NewString() + "/" + examID.String() + "/key.jpg"})
 	require.ErrorIs(t, err, domain.ErrInvalidInput)
+}
+
+func TestRetryRejectsWhenNoImages(t *testing.T) {
+	t.Parallel()
+
+	teacherID, examID := uuid.New(), uuid.New()
+	exam := &domain.Exam{ID: examID, TeacherID: teacherID, Status: domain.ExamStatusDraft}
+	svc := NewAnswerKeyService(stubExamRepo{exam: exam}, stubAnswerKeyRepo{record: &domain.AnswerKeyRecord{
+		ExamStatus:       domain.ExamStatusDraft,
+		ExtractionStatus: domain.ExtractionStatusFailed,
+		InputMethod:      domain.AnswerKeyInputAI,
+		ImagePaths:       nil,
+	}}, stubUploadSigner{})
+
+	_, err := svc.Retry(t.Context(), teacherID, examID)
+	require.ErrorIs(t, err, domain.ErrConflict)
+}
+
+func TestSaveManualRejectsWhileProcessing(t *testing.T) {
+	t.Parallel()
+
+	teacherID, examID := uuid.New(), uuid.New()
+	exam := &domain.Exam{ID: examID, TeacherID: teacherID, Status: domain.ExamStatusDraft}
+	svc := NewAnswerKeyService(stubExamRepo{exam: exam}, stubAnswerKeyRepo{record: &domain.AnswerKeyRecord{
+		ExamStatus:       domain.ExamStatusDraft,
+		ExtractionStatus: domain.ExtractionStatusProcessing,
+		InputMethod:      domain.AnswerKeyInputAI,
+	}}, stubUploadSigner{})
+
+	_, err := svc.SaveManual(t.Context(), teacherID, examID, domain.AnswerKey{Sections: []domain.AnswerKeySection{
+		{Type: domain.SectionMultipleChoice, Items: []domain.AnswerKeyItem{{Number: 1, Value: "a", Status: domain.AnswerStatusClear}}},
+	}})
+	require.ErrorIs(t, err, domain.ErrConflict)
 }

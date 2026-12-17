@@ -54,6 +54,8 @@ var envSpecs = []varSpec{
 	{Name: "GEMINI_MODEL", Feature: "Phase 3: AI grading", RequiredFrom: Phase3},
 	{Name: "GEMINI_THINKING_LEVEL", Feature: "Phase 3: AI grading", check: checkEnum("minimal", "low", "medium", "high")},
 	{Name: "AI_CONCURRENCY", Feature: "Phase 3: AI grading", check: checkIntRange(1, 64)},
+	{Name: "AI_REQUEST_TIMEOUT_SECONDS", Feature: "Phase 3: AI request timeout", check: checkIntRange(5, 600)},
+	{Name: "AI_JOB_TIMEOUT_SECONDS", Feature: "Phase 3: AI job timeout", check: checkIntRange(30, 1800)},
 	{Name: "RATE_LIMIT_UPLOADS_PER_MINUTE", Feature: "Phase 6: per-teacher upload rate limit", check: checkIntRange(1, 100000)},
 	{Name: "RATE_LIMIT_JOBS_PER_MINUTE", Feature: "Phase 6: per-teacher extraction rate limit", check: checkIntRange(1, 100000)},
 }

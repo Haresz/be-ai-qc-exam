@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -36,6 +37,8 @@ func TestLoadDefaults(t *testing.T) {
 
 	require.Equal(t, 8080, cfg.Port)
 	require.Equal(t, 2, cfg.AIConcurrency)
+	require.Equal(t, time.Minute, cfg.AIRequestTimeout)
+	require.Equal(t, 5*time.Minute, cfg.AIJobTimeout)
 	require.Equal(t, ThinkingLow, cfg.GeminiThinkingLevel)
 	require.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	require.Equal(t, AuthModeJWKS, cfg.AuthMode)

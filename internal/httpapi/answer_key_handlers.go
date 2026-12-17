@@ -57,6 +57,20 @@ func (h *Handler) extractAnswerKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, toAnswerKeyResponse(record))
 }
 
+func (h *Handler) retryAnswerKey(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	record, err := h.answerKeys.Retry(r.Context(), auth.TeacherID(r.Context()), id)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, toAnswerKeyResponse(record))
+}
+
 func (h *Handler) getAnswerKey(w http.ResponseWriter, r *http.Request) {
 	id, err := uuidParam(r, "id")
 	if err != nil {
@@ -86,6 +100,30 @@ func (h *Handler) confirmAnswerKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	record, err := h.answerKeys.Confirm(
+		r.Context(),
+		auth.TeacherID(r.Context()),
+		id,
+		toDomainAnswerKey(AnswerKeyDTO(req)),
+	)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAnswerKeyResponse(record))
+}
+
+func (h *Handler) saveManualAnswerKey(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	var req ConfirmAnswerKeyRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	record, err := h.answerKeys.SaveManual(
 		r.Context(),
 		auth.TeacherID(r.Context()),
 		id,

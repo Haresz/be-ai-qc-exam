@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // AuthMode selects how Supabase JWTs are verified.
@@ -50,6 +51,8 @@ type Config struct {
 	GeminiModel         string
 	GeminiThinkingLevel ThinkingLevel
 	AIConcurrency       int
+	AIRequestTimeout    time.Duration
+	AIJobTimeout        time.Duration
 
 	AllowedOrigin string
 	LogLevel      slog.Level
@@ -117,6 +120,8 @@ func LoadForPhase(lookup Lookup, phase Phase) (*Config, error) {
 		GeminiModel:               values["GEMINI_MODEL"],
 		GeminiThinkingLevel:       parseThinkingLevel(values["GEMINI_THINKING_LEVEL"]),
 		AIConcurrency:             intValue(values["AI_CONCURRENCY"], 2),
+		AIRequestTimeout:          time.Duration(intValue(values["AI_REQUEST_TIMEOUT_SECONDS"], 60)) * time.Second,
+		AIJobTimeout:              time.Duration(intValue(values["AI_JOB_TIMEOUT_SECONDS"], 300)) * time.Second,
 		AllowedOrigin:             values["ALLOWED_ORIGIN"],
 		LogLevel:                  parseLogLevel(values["LOG_LEVEL"]),
 		RateLimitUploadsPerMinute: intValue(values["RATE_LIMIT_UPLOADS_PER_MINUTE"], 60),

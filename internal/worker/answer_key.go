@@ -17,7 +17,8 @@ import (
 
 const (
 	defaultPollInterval = 500 * time.Millisecond
-	defaultLease        = 2 * time.Minute
+	defaultLease        = 10 * time.Minute
+	defaultJobTimeout   = 5 * time.Minute
 	defaultMaxAttempts  = 4
 )
 
@@ -25,7 +26,7 @@ const (
 type AnswerKeyStore interface {
 	Claim(ctx context.Context, lease time.Duration) (*domain.AnswerKeyJob, error)
 	Complete(ctx context.Context, in domain.CompleteAnswerKeyInput) (*domain.AnswerKeyRecord, error)
-	Fail(ctx context.Context, teacherID, jobID uuid.UUID, errorCode string) error
+	Fail(ctx context.Context, teacherID, jobID uuid.UUID, attempts int, errorCode string) error
 }
 
 // ImageDownloader fetches private Storage objects.
@@ -48,6 +49,7 @@ type AnswerKeyWorkerConfig struct {
 	PromptVersion string
 	PollInterval  time.Duration
 	Lease         time.Duration
+	JobTimeout    time.Duration
 	MaxAttempts   int
 }
 
@@ -61,6 +63,7 @@ type AnswerKeyWorker struct {
 	promptVersion string
 	pollInterval  time.Duration
 	lease         time.Duration
+	jobTimeout    time.Duration
 	maxAttempts   int
 }
 
@@ -78,6 +81,10 @@ func NewAnswerKeyWorker(cfg AnswerKeyWorkerConfig) *AnswerKeyWorker {
 	if lease <= 0 {
 		lease = defaultLease
 	}
+	jobTimeout := cfg.JobTimeout
+	if jobTimeout <= 0 {
+		jobTimeout = defaultJobTimeout
+	}
 	maxAttempts := cfg.MaxAttempts
 	if maxAttempts <= 0 {
 		maxAttempts = defaultMaxAttempts
@@ -91,6 +98,7 @@ func NewAnswerKeyWorker(cfg AnswerKeyWorkerConfig) *AnswerKeyWorker {
 		promptVersion: cfg.PromptVersion,
 		pollInterval:  interval,
 		lease:         lease,
+		jobTimeout:    jobTimeout,
 		maxAttempts:   maxAttempts,
 	}
 }
@@ -133,10 +141,12 @@ func (w *AnswerKeyWorker) process(ctx context.Context, job *domain.AnswerKeyJob)
 		w.fail(ctx, job, "ai_unavailable")
 		return
 	}
+	jobCtx, cancel := context.WithTimeout(ctx, w.jobTimeout)
+	defer cancel()
 
 	images := make([][]byte, 0, len(job.ImagePaths))
 	for _, path := range job.ImagePaths {
-		image, err := w.images.Download(ctx, path)
+		image, err := w.images.Download(jobCtx, path)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -150,40 +160,49 @@ func (w *AnswerKeyWorker) process(ctx context.Context, job *domain.AnswerKeyJob)
 	}
 
 	started := time.Now()
-	first, err := w.ai.ExtractAnswerKey(ctx, images, "")
+	first, err := w.ai.ExtractAnswerKey(jobCtx, images, "")
+	var second domain.ExtractedKey
 	if err == nil {
-		var second domain.ExtractedKey
-		second, err = w.ai.ExtractAnswerKey(ctx, images, "")
-		if err == nil {
-			merged := MergeExtractions(first, second)
-			_, err = w.store.Complete(ctx, domain.CompleteAnswerKeyInput{
-				JobID:         job.ID,
-				TeacherID:     job.TeacherID,
-				Extracted:     merged,
-				Model:         w.model,
-				PromptVersion: w.promptVersion,
-			})
-			if err == nil {
-				w.logger.InfoContext(ctx, "answer-key extraction completed",
-					"exam_id", job.ExamID, "teacher_id", job.TeacherID,
-					"attempt", job.Attempts, "model", w.model,
-					"prompt_version", w.promptVersion,
-					"latency_ms", time.Since(started).Milliseconds())
-				return
-			}
-		}
+		second, err = w.ai.ExtractAnswerKey(jobCtx, images, "")
 	}
-	if ctx.Err() != nil {
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		w.logger.WarnContext(ctx, "answer-key extraction failed",
+			"exam_id", job.ExamID, "teacher_id", job.TeacherID,
+			"attempt", job.Attempts, "error", err)
+		w.fail(ctx, job, ErrorCode(err))
 		return
 	}
-	w.logger.WarnContext(ctx, "answer-key extraction failed",
+
+	merged := MergeExtractions(first, second)
+	_, err = w.store.Complete(jobCtx, domain.CompleteAnswerKeyInput{
+		JobID:         job.ID,
+		TeacherID:     job.TeacherID,
+		Attempts:      job.Attempts,
+		Extracted:     merged,
+		Model:         w.model,
+		PromptVersion: w.promptVersion,
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		w.logger.ErrorContext(ctx, "persist answer-key extraction failed; job will be reclaimed",
+			"exam_id", job.ExamID, "teacher_id", job.TeacherID,
+			"attempt", job.Attempts, "error", err)
+		return
+	}
+	w.logger.InfoContext(ctx, "answer-key extraction completed",
 		"exam_id", job.ExamID, "teacher_id", job.TeacherID,
-		"attempt", job.Attempts, "error", err)
-	w.fail(ctx, job, ErrorCode(err))
+		"attempt", job.Attempts, "model", w.model,
+		"prompt_version", w.promptVersion,
+		"latency_ms", time.Since(started).Milliseconds())
 }
 
 func (w *AnswerKeyWorker) fail(ctx context.Context, job *domain.AnswerKeyJob, code string) {
-	if err := w.store.Fail(ctx, job.TeacherID, job.ID, code); err != nil {
+	if err := w.store.Fail(ctx, job.TeacherID, job.ID, job.Attempts, code); err != nil {
 		w.logger.ErrorContext(ctx, "mark answer-key job failed",
 			"exam_id", job.ExamID, "teacher_id", job.TeacherID, "error", err)
 	}

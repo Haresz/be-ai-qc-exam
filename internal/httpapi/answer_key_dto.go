@@ -35,6 +35,7 @@ type AnswerKeyResponse struct {
 	ExamID           string        `json:"exam_id"`
 	ExamStatus       string        `json:"exam_status"`
 	ExtractionStatus string        `json:"extraction_status"`
+	InputMethod      string        `json:"input_method"`
 	ImagePaths       []string      `json:"image_paths"`
 	Extracted        *AnswerKeyDTO `json:"extracted"`
 	Confirmed        *AnswerKeyDTO `json:"confirmed"`
@@ -117,6 +118,7 @@ func toAnswerKeyResponse(record *domain.AnswerKeyRecord) AnswerKeyResponse {
 		ExamID:           record.ExamID.String(),
 		ExamStatus:       string(record.ExamStatus),
 		ExtractionStatus: string(record.ExtractionStatus),
+		InputMethod:      string(record.InputMethod),
 		ImagePaths:       record.ImagePaths,
 		Extracted:        toAnswerKeyDTO(record.Extracted),
 		Confirmed:        toAnswerKeyDTO(record.Confirmed),

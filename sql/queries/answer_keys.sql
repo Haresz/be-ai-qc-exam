@@ -5,6 +5,7 @@ with upserted as (
   on conflict (exam_id) do update
   set image_paths = excluded.image_paths,
       extraction_status = 'processing',
+      input_method = 'ai',
       error_code = null,
       attempts = 0,
       locked_until = null,
@@ -15,6 +16,7 @@ with upserted as (
       prompt_version = null,
       updated_at = now()
   where public.answer_keys.teacher_id = excluded.teacher_id
+    and public.answer_keys.extraction_status <> 'processing'
   returning *
 ),
 reset_exam as (
@@ -30,18 +32,78 @@ select upserted.*, e.status as exam_status
 from upserted
 join public.exams e on e.id = upserted.exam_id and e.teacher_id = upserted.teacher_id;
 
+-- name: RetryAnswerKeyExtraction :one
+with retried as (
+  update public.answer_keys ak
+  set extraction_status = 'processing',
+      input_method = 'ai',
+      error_code = null,
+      attempts = 0,
+      locked_until = null,
+      extracted = null,
+      model = null,
+      prompt_version = null,
+      updated_at = now()
+  where ak.exam_id = $1
+    and ak.teacher_id = $2
+    and ak.extraction_status = 'failed'
+    and ak.input_method = 'ai'
+    and coalesce(array_length(ak.image_paths, 1), 0) > 0
+  returning *
+),
+reset_exam as (
+  update public.exams e
+  set status = case when r.confirmed is null then 'draft' else e.status end
+  from retried r
+  where e.id = r.exam_id
+    and e.teacher_id = r.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select retried.*, e.status as exam_status
+from retried
+join public.exams e on e.id = retried.exam_id and e.teacher_id = retried.teacher_id;
+
+-- name: SaveManualAnswerKey :one
+with manual_key as (
+  insert into public.answer_keys (exam_id, teacher_id, confirmed, confirmed_at, input_method)
+  values ($1, $2, $3::jsonb, now(), 'manual')
+  on conflict (exam_id) do update
+  set confirmed = excluded.confirmed,
+      confirmed_at = now(),
+      input_method = 'manual',
+      error_code = null,
+      updated_at = now()
+  where public.answer_keys.teacher_id = excluded.teacher_id
+    and public.answer_keys.extraction_status <> 'processing'
+  returning *
+),
+updated_exam as (
+  update public.exams e
+  set status = 'key_confirmed'
+  from manual_key m
+  where e.id = m.exam_id
+    and e.teacher_id = m.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select manual_key.*, e.status as exam_status
+from manual_key
+join public.exams e on e.id = manual_key.exam_id and e.teacher_id = manual_key.teacher_id;
+
 -- name: GetAnswerKey :one
 select ak.*, e.status as exam_status
 from public.answer_keys ak
-join public.exams e on e.id = ak.exam_id and e.teacher_id = ak.teacher_id
+join public.exams e on e.id = ak.exam_id and ak.teacher_id = e.teacher_id
 where ak.exam_id = $1
   and ak.teacher_id = $2;
 
 -- name: ConfirmAnswerKey :one
 with confirmed_key as (
   update public.answer_keys ak
-  set confirmed = $3,
-      confirmed_at = now()
+  set confirmed = $3::jsonb,
+      confirmed_at = now(),
+      input_method = 'ai'
   where ak.exam_id = $1
     and ak.teacher_id = $2
     and ak.extraction_status = 'done'
@@ -82,14 +144,18 @@ returning ak.*;
 with completed as (
   update public.answer_keys ak
   set extraction_status = 'done',
+      input_method = 'ai',
       error_code = null,
       locked_until = null,
-      extracted = $3,
+      extracted = $3::jsonb,
+      confirmed = null,
+      confirmed_at = null,
       model = $4,
       prompt_version = $5
   where ak.id = $1
     and ak.teacher_id = $2
     and ak.extraction_status = 'processing'
+    and ak.attempts = $6
   returning *
 ),
 updated_exam as (
@@ -106,11 +172,28 @@ from completed
 join public.exams e on e.id = completed.exam_id and e.teacher_id = completed.teacher_id;
 
 -- name: FailAnswerKeyExtraction :one
-update public.answer_keys ak
-set extraction_status = 'failed',
-    error_code = $3,
-    locked_until = null
-where ak.id = $1
-  and ak.teacher_id = $2
-  and ak.extraction_status = 'processing'
-returning *;
+with failed as (
+  update public.answer_keys ak
+  set extraction_status = 'failed',
+      error_code = $3,
+      locked_until = null
+  where ak.id = $1
+    and ak.teacher_id = $2
+    and ak.extraction_status = 'processing'
+    and ak.attempts = $4
+  returning *
+),
+restored_exam as (
+  update public.exams e
+  set status = case
+    when f.confirmed is not null then 'key_confirmed'
+    when f.extracted is not null then 'key_review'
+    else 'draft'
+  end
+  from failed f
+  where e.id = f.exam_id
+    and e.teacher_id = f.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select failed.* from failed;

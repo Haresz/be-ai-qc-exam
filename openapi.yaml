@@ -293,6 +293,58 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/exams/{id}/answer-key/retry:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    post:
+      operationId: retryAnswerKey
+      summary: Retry a failed extraction using the previously uploaded images
+      responses:
+        "202":
+          description: Extraction re-queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/exams/{id}/answer-key/manual:
+    parameters:
+      - $ref: "#/components/parameters/ExamID"
+    put:
+      operationId: saveManualAnswerKey
+      summary: Confirm a teacher-entered answer key without requiring AI extraction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerKey"
+      responses:
+        "200":
+          description: Manual answer key confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
   /v1/exams/{id}/answer-key:
     parameters:
       - $ref: "#/components/parameters/ExamID"
@@ -834,7 +886,7 @@ components:
             type: string
     AnswerKeyResponse:
       type: object
-      required: [exam_id, exam_status, extraction_status, image_paths, attempts, created_at, updated_at]
+      required: [exam_id, exam_status, extraction_status, input_method, image_paths, attempts, created_at, updated_at]
       properties:
         exam_id:
           type: string
@@ -844,6 +896,9 @@ components:
         extraction_status:
           type: string
           enum: [idle, processing, done, failed]
+        input_method:
+          type: string
+          enum: [ai, manual]
         image_paths:
           type: array
           items:

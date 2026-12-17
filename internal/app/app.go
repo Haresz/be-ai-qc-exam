@@ -100,6 +100,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts ...Opti
 			Model:         cfg.GeminiModel,
 			ThinkingLevel: string(cfg.GeminiThinkingLevel),
 			AIConcurrency: cfg.AIConcurrency,
+			HTTPClient:    &http.Client{Timeout: cfg.AIRequestTimeout},
 			Logger:        log,
 		})
 		if err != nil {
@@ -155,6 +156,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts ...Opti
 			Logger:        log,
 			Model:         cfg.GeminiModel,
 			PromptVersion: ai.PromptVersion,
+			JobTimeout:    cfg.AIJobTimeout,
+			Lease:         2 * cfg.AIJobTimeout,
 		})
 		submissionWorker := worker.NewSubmissionWorker(worker.SubmissionWorkerConfig{
 			Store:         submissionRepo,

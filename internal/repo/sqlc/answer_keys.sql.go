@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,7 +28,7 @@ set locked_until = now() + ($1::int * interval '1 second'),
     attempts = ak.attempts + 1
 from candidate
 where ak.id = candidate.id
-returning ak.id, ak.exam_id, ak.teacher_id, ak.image_paths, ak.extraction_status, ak.error_code, ak.attempts, ak.locked_until, ak.extracted, ak.confirmed, ak.confirmed_at, ak.model, ak.prompt_version, ak.created_at, ak.updated_at
+returning ak.id, ak.exam_id, ak.teacher_id, ak.image_paths, ak.extraction_status, ak.error_code, ak.attempts, ak.locked_until, ak.extracted, ak.confirmed, ak.confirmed_at, ak.model, ak.prompt_version, ak.created_at, ak.updated_at, ak.input_method
 `
 
 func (q *Queries) ClaimAnswerKeyExtraction(ctx context.Context, leaseSeconds int32) (AnswerKey, error) {
@@ -49,6 +50,7 @@ func (q *Queries) ClaimAnswerKeyExtraction(ctx context.Context, leaseSeconds int
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
 	)
 	return i, err
 }
@@ -57,15 +59,19 @@ const completeAnswerKeyExtraction = `-- name: CompleteAnswerKeyExtraction :one
 with completed as (
   update public.answer_keys ak
   set extraction_status = 'done',
+      input_method = 'ai',
       error_code = null,
       locked_until = null,
-      extracted = $3,
+      extracted = $3::jsonb,
+      confirmed = null,
+      confirmed_at = null,
       model = $4,
       prompt_version = $5
   where ak.id = $1
     and ak.teacher_id = $2
     and ak.extraction_status = 'processing'
-  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at
+    and ak.attempts = $6
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
 ),
 updated_exam as (
   update public.exams e
@@ -76,17 +82,18 @@ updated_exam as (
     and e.status <> 'archived'
   returning e.id
 )
-select completed.id, completed.exam_id, completed.teacher_id, completed.image_paths, completed.extraction_status, completed.error_code, completed.attempts, completed.locked_until, completed.extracted, completed.confirmed, completed.confirmed_at, completed.model, completed.prompt_version, completed.created_at, completed.updated_at, e.status as exam_status
+select completed.id, completed.exam_id, completed.teacher_id, completed.image_paths, completed.extraction_status, completed.error_code, completed.attempts, completed.locked_until, completed.extracted, completed.confirmed, completed.confirmed_at, completed.model, completed.prompt_version, completed.created_at, completed.updated_at, completed.input_method, e.status as exam_status
 from completed
 join public.exams e on e.id = completed.exam_id and e.teacher_id = completed.teacher_id
 `
 
 type CompleteAnswerKeyExtractionParams struct {
-	ID            uuid.UUID `json:"id"`
-	TeacherID     uuid.UUID `json:"teacher_id"`
-	Extracted     []byte    `json:"extracted"`
-	Model         *string   `json:"model"`
-	PromptVersion *string   `json:"prompt_version"`
+	ID            uuid.UUID       `json:"id"`
+	TeacherID     uuid.UUID       `json:"teacher_id"`
+	Column3       json.RawMessage `json:"column_3"`
+	Model         *string         `json:"model"`
+	PromptVersion *string         `json:"prompt_version"`
+	Attempts      int32           `json:"attempts"`
 }
 
 type CompleteAnswerKeyExtractionRow struct {
@@ -105,6 +112,7 @@ type CompleteAnswerKeyExtractionRow struct {
 	PromptVersion    *string            `json:"prompt_version"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
 	ExamStatus       string             `json:"exam_status"`
 }
 
@@ -112,9 +120,10 @@ func (q *Queries) CompleteAnswerKeyExtraction(ctx context.Context, arg CompleteA
 	row := q.db.QueryRow(ctx, completeAnswerKeyExtraction,
 		arg.ID,
 		arg.TeacherID,
-		arg.Extracted,
+		arg.Column3,
 		arg.Model,
 		arg.PromptVersion,
+		arg.Attempts,
 	)
 	var i CompleteAnswerKeyExtractionRow
 	err := row.Scan(
@@ -133,6 +142,7 @@ func (q *Queries) CompleteAnswerKeyExtraction(ctx context.Context, arg CompleteA
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
 		&i.ExamStatus,
 	)
 	return i, err
@@ -141,13 +151,14 @@ func (q *Queries) CompleteAnswerKeyExtraction(ctx context.Context, arg CompleteA
 const confirmAnswerKey = `-- name: ConfirmAnswerKey :one
 with confirmed_key as (
   update public.answer_keys ak
-  set confirmed = $3,
-      confirmed_at = now()
+  set confirmed = $3::jsonb,
+      confirmed_at = now(),
+      input_method = 'ai'
   where ak.exam_id = $1
     and ak.teacher_id = $2
     and ak.extraction_status = 'done'
     and ak.extracted is not null
-  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
 ),
 updated_exam as (
   update public.exams e
@@ -158,15 +169,15 @@ updated_exam as (
     and e.status <> 'archived'
   returning e.id
 )
-select confirmed_key.id, confirmed_key.exam_id, confirmed_key.teacher_id, confirmed_key.image_paths, confirmed_key.extraction_status, confirmed_key.error_code, confirmed_key.attempts, confirmed_key.locked_until, confirmed_key.extracted, confirmed_key.confirmed, confirmed_key.confirmed_at, confirmed_key.model, confirmed_key.prompt_version, confirmed_key.created_at, confirmed_key.updated_at, e.status as exam_status
+select confirmed_key.id, confirmed_key.exam_id, confirmed_key.teacher_id, confirmed_key.image_paths, confirmed_key.extraction_status, confirmed_key.error_code, confirmed_key.attempts, confirmed_key.locked_until, confirmed_key.extracted, confirmed_key.confirmed, confirmed_key.confirmed_at, confirmed_key.model, confirmed_key.prompt_version, confirmed_key.created_at, confirmed_key.updated_at, confirmed_key.input_method, e.status as exam_status
 from confirmed_key
 join public.exams e on e.id = confirmed_key.exam_id and e.teacher_id = confirmed_key.teacher_id
 `
 
 type ConfirmAnswerKeyParams struct {
-	ExamID    uuid.UUID `json:"exam_id"`
-	TeacherID uuid.UUID `json:"teacher_id"`
-	Confirmed []byte    `json:"confirmed"`
+	ExamID    uuid.UUID       `json:"exam_id"`
+	TeacherID uuid.UUID       `json:"teacher_id"`
+	Column3   json.RawMessage `json:"column_3"`
 }
 
 type ConfirmAnswerKeyRow struct {
@@ -185,11 +196,12 @@ type ConfirmAnswerKeyRow struct {
 	PromptVersion    *string            `json:"prompt_version"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
 	ExamStatus       string             `json:"exam_status"`
 }
 
 func (q *Queries) ConfirmAnswerKey(ctx context.Context, arg ConfirmAnswerKeyParams) (ConfirmAnswerKeyRow, error) {
-	row := q.db.QueryRow(ctx, confirmAnswerKey, arg.ExamID, arg.TeacherID, arg.Confirmed)
+	row := q.db.QueryRow(ctx, confirmAnswerKey, arg.ExamID, arg.TeacherID, arg.Column3)
 	var i ConfirmAnswerKeyRow
 	err := row.Scan(
 		&i.ID,
@@ -207,31 +219,74 @@ func (q *Queries) ConfirmAnswerKey(ctx context.Context, arg ConfirmAnswerKeyPara
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
 		&i.ExamStatus,
 	)
 	return i, err
 }
 
 const failAnswerKeyExtraction = `-- name: FailAnswerKeyExtraction :one
-update public.answer_keys ak
-set extraction_status = 'failed',
-    error_code = $3,
-    locked_until = null
-where ak.id = $1
-  and ak.teacher_id = $2
-  and ak.extraction_status = 'processing'
-returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at
+with failed as (
+  update public.answer_keys ak
+  set extraction_status = 'failed',
+      error_code = $3,
+      locked_until = null
+  where ak.id = $1
+    and ak.teacher_id = $2
+    and ak.extraction_status = 'processing'
+    and ak.attempts = $4
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
+),
+restored_exam as (
+  update public.exams e
+  set status = case
+    when f.confirmed is not null then 'key_confirmed'
+    when f.extracted is not null then 'key_review'
+    else 'draft'
+  end
+  from failed f
+  where e.id = f.exam_id
+    and e.teacher_id = f.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select failed.id, failed.exam_id, failed.teacher_id, failed.image_paths, failed.extraction_status, failed.error_code, failed.attempts, failed.locked_until, failed.extracted, failed.confirmed, failed.confirmed_at, failed.model, failed.prompt_version, failed.created_at, failed.updated_at, failed.input_method from failed
 `
 
 type FailAnswerKeyExtractionParams struct {
 	ID        uuid.UUID `json:"id"`
 	TeacherID uuid.UUID `json:"teacher_id"`
 	ErrorCode *string   `json:"error_code"`
+	Attempts  int32     `json:"attempts"`
 }
 
-func (q *Queries) FailAnswerKeyExtraction(ctx context.Context, arg FailAnswerKeyExtractionParams) (AnswerKey, error) {
-	row := q.db.QueryRow(ctx, failAnswerKeyExtraction, arg.ID, arg.TeacherID, arg.ErrorCode)
-	var i AnswerKey
+type FailAnswerKeyExtractionRow struct {
+	ID               uuid.UUID          `json:"id"`
+	ExamID           uuid.UUID          `json:"exam_id"`
+	TeacherID        uuid.UUID          `json:"teacher_id"`
+	ImagePaths       []string           `json:"image_paths"`
+	ExtractionStatus string             `json:"extraction_status"`
+	ErrorCode        *string            `json:"error_code"`
+	Attempts         int32              `json:"attempts"`
+	LockedUntil      pgtype.Timestamptz `json:"locked_until"`
+	Extracted        []byte             `json:"extracted"`
+	Confirmed        []byte             `json:"confirmed"`
+	ConfirmedAt      pgtype.Timestamptz `json:"confirmed_at"`
+	Model            *string            `json:"model"`
+	PromptVersion    *string            `json:"prompt_version"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
+}
+
+func (q *Queries) FailAnswerKeyExtraction(ctx context.Context, arg FailAnswerKeyExtractionParams) (FailAnswerKeyExtractionRow, error) {
+	row := q.db.QueryRow(ctx, failAnswerKeyExtraction,
+		arg.ID,
+		arg.TeacherID,
+		arg.ErrorCode,
+		arg.Attempts,
+	)
+	var i FailAnswerKeyExtractionRow
 	err := row.Scan(
 		&i.ID,
 		&i.ExamID,
@@ -248,14 +303,15 @@ func (q *Queries) FailAnswerKeyExtraction(ctx context.Context, arg FailAnswerKey
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
 	)
 	return i, err
 }
 
 const getAnswerKey = `-- name: GetAnswerKey :one
-select ak.id, ak.exam_id, ak.teacher_id, ak.image_paths, ak.extraction_status, ak.error_code, ak.attempts, ak.locked_until, ak.extracted, ak.confirmed, ak.confirmed_at, ak.model, ak.prompt_version, ak.created_at, ak.updated_at, e.status as exam_status
+select ak.id, ak.exam_id, ak.teacher_id, ak.image_paths, ak.extraction_status, ak.error_code, ak.attempts, ak.locked_until, ak.extracted, ak.confirmed, ak.confirmed_at, ak.model, ak.prompt_version, ak.created_at, ak.updated_at, ak.input_method, e.status as exam_status
 from public.answer_keys ak
-join public.exams e on e.id = ak.exam_id and e.teacher_id = ak.teacher_id
+join public.exams e on e.id = ak.exam_id and ak.teacher_id = e.teacher_id
 where ak.exam_id = $1
   and ak.teacher_id = $2
 `
@@ -281,6 +337,7 @@ type GetAnswerKeyRow struct {
 	PromptVersion    *string            `json:"prompt_version"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
 	ExamStatus       string             `json:"exam_status"`
 }
 
@@ -303,6 +360,169 @@ func (q *Queries) GetAnswerKey(ctx context.Context, arg GetAnswerKeyParams) (Get
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
+		&i.ExamStatus,
+	)
+	return i, err
+}
+
+const retryAnswerKeyExtraction = `-- name: RetryAnswerKeyExtraction :one
+with retried as (
+  update public.answer_keys ak
+  set extraction_status = 'processing',
+      input_method = 'ai',
+      error_code = null,
+      attempts = 0,
+      locked_until = null,
+      extracted = null,
+      model = null,
+      prompt_version = null,
+      updated_at = now()
+  where ak.exam_id = $1
+    and ak.teacher_id = $2
+    and ak.extraction_status = 'failed'
+    and ak.input_method = 'ai'
+    and coalesce(array_length(ak.image_paths, 1), 0) > 0
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
+),
+reset_exam as (
+  update public.exams e
+  set status = case when r.confirmed is null then 'draft' else e.status end
+  from retried r
+  where e.id = r.exam_id
+    and e.teacher_id = r.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select retried.id, retried.exam_id, retried.teacher_id, retried.image_paths, retried.extraction_status, retried.error_code, retried.attempts, retried.locked_until, retried.extracted, retried.confirmed, retried.confirmed_at, retried.model, retried.prompt_version, retried.created_at, retried.updated_at, retried.input_method, e.status as exam_status
+from retried
+join public.exams e on e.id = retried.exam_id and e.teacher_id = retried.teacher_id
+`
+
+type RetryAnswerKeyExtractionParams struct {
+	ExamID    uuid.UUID `json:"exam_id"`
+	TeacherID uuid.UUID `json:"teacher_id"`
+}
+
+type RetryAnswerKeyExtractionRow struct {
+	ID               uuid.UUID          `json:"id"`
+	ExamID           uuid.UUID          `json:"exam_id"`
+	TeacherID        uuid.UUID          `json:"teacher_id"`
+	ImagePaths       []string           `json:"image_paths"`
+	ExtractionStatus string             `json:"extraction_status"`
+	ErrorCode        *string            `json:"error_code"`
+	Attempts         int32              `json:"attempts"`
+	LockedUntil      pgtype.Timestamptz `json:"locked_until"`
+	Extracted        []byte             `json:"extracted"`
+	Confirmed        []byte             `json:"confirmed"`
+	ConfirmedAt      pgtype.Timestamptz `json:"confirmed_at"`
+	Model            *string            `json:"model"`
+	PromptVersion    *string            `json:"prompt_version"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
+	ExamStatus       string             `json:"exam_status"`
+}
+
+func (q *Queries) RetryAnswerKeyExtraction(ctx context.Context, arg RetryAnswerKeyExtractionParams) (RetryAnswerKeyExtractionRow, error) {
+	row := q.db.QueryRow(ctx, retryAnswerKeyExtraction, arg.ExamID, arg.TeacherID)
+	var i RetryAnswerKeyExtractionRow
+	err := row.Scan(
+		&i.ID,
+		&i.ExamID,
+		&i.TeacherID,
+		&i.ImagePaths,
+		&i.ExtractionStatus,
+		&i.ErrorCode,
+		&i.Attempts,
+		&i.LockedUntil,
+		&i.Extracted,
+		&i.Confirmed,
+		&i.ConfirmedAt,
+		&i.Model,
+		&i.PromptVersion,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.InputMethod,
+		&i.ExamStatus,
+	)
+	return i, err
+}
+
+const saveManualAnswerKey = `-- name: SaveManualAnswerKey :one
+with manual_key as (
+  insert into public.answer_keys (exam_id, teacher_id, confirmed, confirmed_at, input_method)
+  values ($1, $2, $3::jsonb, now(), 'manual')
+  on conflict (exam_id) do update
+  set confirmed = excluded.confirmed,
+      confirmed_at = now(),
+      input_method = 'manual',
+      error_code = null,
+      updated_at = now()
+  where public.answer_keys.teacher_id = excluded.teacher_id
+    and public.answer_keys.extraction_status <> 'processing'
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
+),
+updated_exam as (
+  update public.exams e
+  set status = 'key_confirmed'
+  from manual_key m
+  where e.id = m.exam_id
+    and e.teacher_id = m.teacher_id
+    and e.status <> 'archived'
+  returning e.id
+)
+select manual_key.id, manual_key.exam_id, manual_key.teacher_id, manual_key.image_paths, manual_key.extraction_status, manual_key.error_code, manual_key.attempts, manual_key.locked_until, manual_key.extracted, manual_key.confirmed, manual_key.confirmed_at, manual_key.model, manual_key.prompt_version, manual_key.created_at, manual_key.updated_at, manual_key.input_method, e.status as exam_status
+from manual_key
+join public.exams e on e.id = manual_key.exam_id and e.teacher_id = manual_key.teacher_id
+`
+
+type SaveManualAnswerKeyParams struct {
+	ExamID    uuid.UUID       `json:"exam_id"`
+	TeacherID uuid.UUID       `json:"teacher_id"`
+	Column3   json.RawMessage `json:"column_3"`
+}
+
+type SaveManualAnswerKeyRow struct {
+	ID               uuid.UUID          `json:"id"`
+	ExamID           uuid.UUID          `json:"exam_id"`
+	TeacherID        uuid.UUID          `json:"teacher_id"`
+	ImagePaths       []string           `json:"image_paths"`
+	ExtractionStatus string             `json:"extraction_status"`
+	ErrorCode        *string            `json:"error_code"`
+	Attempts         int32              `json:"attempts"`
+	LockedUntil      pgtype.Timestamptz `json:"locked_until"`
+	Extracted        []byte             `json:"extracted"`
+	Confirmed        []byte             `json:"confirmed"`
+	ConfirmedAt      pgtype.Timestamptz `json:"confirmed_at"`
+	Model            *string            `json:"model"`
+	PromptVersion    *string            `json:"prompt_version"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
+	ExamStatus       string             `json:"exam_status"`
+}
+
+func (q *Queries) SaveManualAnswerKey(ctx context.Context, arg SaveManualAnswerKeyParams) (SaveManualAnswerKeyRow, error) {
+	row := q.db.QueryRow(ctx, saveManualAnswerKey, arg.ExamID, arg.TeacherID, arg.Column3)
+	var i SaveManualAnswerKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.ExamID,
+		&i.TeacherID,
+		&i.ImagePaths,
+		&i.ExtractionStatus,
+		&i.ErrorCode,
+		&i.Attempts,
+		&i.LockedUntil,
+		&i.Extracted,
+		&i.Confirmed,
+		&i.ConfirmedAt,
+		&i.Model,
+		&i.PromptVersion,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.InputMethod,
 		&i.ExamStatus,
 	)
 	return i, err
@@ -315,6 +535,7 @@ with upserted as (
   on conflict (exam_id) do update
   set image_paths = excluded.image_paths,
       extraction_status = 'processing',
+      input_method = 'ai',
       error_code = null,
       attempts = 0,
       locked_until = null,
@@ -325,7 +546,8 @@ with upserted as (
       prompt_version = null,
       updated_at = now()
   where public.answer_keys.teacher_id = excluded.teacher_id
-  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at
+    and public.answer_keys.extraction_status <> 'processing'
+  returning id, exam_id, teacher_id, image_paths, extraction_status, error_code, attempts, locked_until, extracted, confirmed, confirmed_at, model, prompt_version, created_at, updated_at, input_method
 ),
 reset_exam as (
   update public.exams e
@@ -336,7 +558,7 @@ reset_exam as (
     and e.status <> 'archived'
   returning e.id
 )
-select upserted.id, upserted.exam_id, upserted.teacher_id, upserted.image_paths, upserted.extraction_status, upserted.error_code, upserted.attempts, upserted.locked_until, upserted.extracted, upserted.confirmed, upserted.confirmed_at, upserted.model, upserted.prompt_version, upserted.created_at, upserted.updated_at, e.status as exam_status
+select upserted.id, upserted.exam_id, upserted.teacher_id, upserted.image_paths, upserted.extraction_status, upserted.error_code, upserted.attempts, upserted.locked_until, upserted.extracted, upserted.confirmed, upserted.confirmed_at, upserted.model, upserted.prompt_version, upserted.created_at, upserted.updated_at, upserted.input_method, e.status as exam_status
 from upserted
 join public.exams e on e.id = upserted.exam_id and e.teacher_id = upserted.teacher_id
 `
@@ -363,6 +585,7 @@ type UpsertAnswerKeyExtractionRow struct {
 	PromptVersion    *string            `json:"prompt_version"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InputMethod      string             `json:"input_method"`
 	ExamStatus       string             `json:"exam_status"`
 }
 
@@ -385,6 +608,7 @@ func (q *Queries) UpsertAnswerKeyExtraction(ctx context.Context, arg UpsertAnswe
 		&i.PromptVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.InputMethod,
 		&i.ExamStatus,
 	)
 	return i, err
